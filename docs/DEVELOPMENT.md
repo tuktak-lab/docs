@@ -23,7 +23,7 @@
 **꼭 지킬 것**
 
 1. `main`에 직접 push하지 않고 PR로만 합친다. `main`과 남의 브랜치에는 force push하지 않는다.
-2. 작업은 이슈에서 시작하고, PR 본문에 `Closes #N`을 적는다.
+2. 주요 기능은 이슈에서 시작하고(이슈 → 브랜치 → PR), PR 본문에 `Closes #N`을 적는다. 소규모 버그 수정 · UI 개선 · 코드 정리처럼 별도 이슈가 필요 없는 작업은 이슈 없이 PR로 바로 관리하고, PR 본문에 변경 목적 · 변경 내용 · 검증 결과를 적는다. `Closes #N`은 관련 이슈가 있을 때만 적는다 (2026-11-30 정리. 이전 브랜치 · 이슈 · PR 이력은 바꾸지 않는다).
 3. PR 제목은 `<type>(<scope>)?: <설명>`. squash merge하면 PR 제목이 `main`의 커밋이 된다.
 4. GitHub 리뷰 승인 1명 이상을 받으면 작성자가 바로 머지한다 (2026-11-24 결정).
 5. 비밀 값과 실제 개인정보를 커밋하지 않는다.
@@ -39,11 +39,12 @@
 7. 공용 문서 · 목록은 끝에 덧붙이지 않고 정해진 자리에 넣는다. CONTRACTS 6장은 영역 소절(4장 순서)에, enum · 목록은 관련 값 옆에.
 8. 머지 후 브랜치 자동 삭제를 켠다. 그 브랜치를 base로 쓰던 PR은 GitHub가 `main`으로 옮긴다. CLI로 지울 때는 그 PR의 base를 먼저 `main`으로 바꾼다 (바로 지우면 PR이 닫힌다).
 
-**브랜치 이름**: `<type>/<이슈번호>-<짧은-설명>` (영문 소문자·숫자·`-`)
+**브랜치 이름**: 기본은 `<type>/<이슈번호>-<짧은-설명>`, 이슈 없는 소규모 작업은 `<type>/<짧은-설명>` (영문 소문자·숫자·`-`). `style`은 화면 표시 · 문구 · 레이아웃 개선에 쓴다.
 
 ```text
-^(feat|fix|refactor|test|docs|chore)/[0-9]+-[a-z0-9]+(-[a-z0-9]+)*$
+^(feat|fix|refactor|style|test|docs|chore)/([0-9]+-)?[a-z0-9]+(-[a-z0-9]+)*$
 예: feat/12-shift-login, fix/31-reservation-overlap
+예 (소규모): fix/visit-deleted-customer-lock, style/pin-wording
 ```
 
 **PR 제목**: scope를 쓰면 영역 라벨과 같은 값(`acc`, `rsv`, `cmp` …)을 쓴다.
@@ -55,7 +56,7 @@
 
 **권장**: 브랜치 안의 커밋 메시지는 자유. 변경이 400줄을 넘으면 나눈다. 리뷰 요청을 받으면 24시간 안에 첫 의견을 남긴다. 변경 요청에는 이유를 한 줄 남긴다.
 
-**GitHub 설정** (저장소를 만든 뒤): `main` 보호(PR 필수, 승인 1명, force push·삭제 금지), squash merge만 허용, 머지 후 브랜치 자동 삭제, 이 저장소의 `.github/` 템플릿·라벨 복사, CI를 필수 status check로 등록.
+**GitHub 설정** (저장소를 만든 뒤): `main` 보호(PR 필수, 승인 1명, force push·삭제 금지), squash merge만 허용, 머지 후 브랜치 자동 삭제, 이 저장소의 `.github/` 템플릿·라벨 복사, CI의 `backend` · `frontend` job을 필수 status check로 등록(둘 다 통과해야 머지, `frontend`는 2026-11-30 추가).
 
 ## 3. 이슈와 라벨 [제안]
 

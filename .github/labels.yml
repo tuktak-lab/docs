@@ -13,7 +13,7 @@
   description: "Bug 템플릿. 브랜치·PR type: fix"
 - name: chore
   color: "cfd3d7"
-  description: "Task 템플릿. type: docs, chore, refactor, test 중 맞는 것"
+  description: "Task 템플릿. type: docs, chore, refactor, style, test 중 맞는 것"
 
 # 우선순위 (요구사항명세서 1장)
 - name: "priority:p1"
