@@ -2,7 +2,7 @@
 
 > 작성일: 2026-11-23 · 상태: 초안 · 기준 문서: [요구사항 명세서](../요구사항명세서.md), [결정 체크리스트](../결정체크리스트.md)
 > 프론트(TypeScript)와 백엔드(Spring)가 함께 지켜야 하는 약속을 모은다. **[확정]** 기준 문서에 근거 있음 (기준 문서가 스스로 "제안"으로 적은 것은 제외) · **[제안]** 팀 확인 전 초안 · **[검토 필요]** 정해야 하는데 근거 없음.
-> 2 · 3 · 4 · 6절은 2026-11-30 최종 구현(Keepsy `5fe21dd`)과 대조해 `[확정]`으로 바꿨다. 엔드포인트 · 기능 키 · 오류 code · enum · 페이지 형식은 전수 대조했고, 6절 필드는 영역별 주요 API를 대조했다. 요청·응답 필드는 6절 영역별 소절에 있고, 바꿀 때는 5절 절차를 따른다.
+> 2 · 3 · 4 · 6절은 2026-11-30 최종 구현(Keepsy `5fe21dd`)과 대조해 `[확정]`으로 바꿨다. 엔드포인트 · 기능 키 · 오류 code · enum · 페이지 형식은 전수 대조했고, 6절 필드는 영역별 주요 API를 대조했다. 2026-12-01 최종 구현(Keepsy `d973862`)과 다시 대조해 그사이 바뀐 엔드포인트(시술 카테고리 · 스탭 삭제 · PIN 연장)와 필드(F81~F88)를 반영했다. 요청·응답 필드는 6절 영역별 소절에 있고, 바꿀 때는 5절 절차를 따른다.
 
 ## 1. 확정된 API 규칙 [확정]
 
@@ -15,7 +15,7 @@
 | 다른 매장 ID로 요청하면 404 | NFR-03 |
 | 연락처 마스킹(`010-****-1234`)은 서버 응답 단계에서 적용한다 | NFR-04, A4 |
 | 모든 입력은 서버에서 검증하고, 사용자 입력을 출력할 때 이스케이프한다 | NFR-08 |
-| 목록 API는 페이징한다. 고객 목록은 20건. 기간 조회는 기간을 최대 7일로 제한하고 페이징하지 않는다. 스탭 · 시술 메뉴 목록은 페이징하지 않고, 휴무일 조회는 최대 31일로 제한하고 페이징하지 않는다 | NFR-01, FR-CUS-02, C13, F13, F22 |
+| 목록 API는 페이징한다. 고객 목록은 서버 기본 20건이고 화면은 7건(`size=7`)으로 부른다 (F86). 기간 조회는 기간을 최대 7일로 제한하고 페이징하지 않는다. 스탭 · 시술 메뉴 목록은 페이징하지 않고, 휴무일 조회는 최대 31일로 제한하고 페이징하지 않는다 | NFR-01, FR-CUS-02, C13, F13, F22 |
 | 매장 로그인 5회 연속 실패 시 15분 잠금. PIN은 매장 단위로 실패가 5회 쌓이면(연속 여부와 관계없이, 성공해도 되돌리지 않음) 5분 차단 | FR-ACC-02·08, C1·C22, F60 |
 | PIN 인증은 인증 · [연장]한 때부터 10분이 지나거나 [잠금] 시 해제. 잠긴 기능을 써도 늘어나지 않는다 (F82, 이전: 5분 무입력 시 해제) | FR-ACC-08, C23, F82 |
 | 예약 저장 시 서버가 겹침을 다시 검사하고, 동시에 같은 시간을 잡으면 하나만 저장한다 | FR-RSV-04, C7 |
@@ -30,7 +30,7 @@
 
 ## 2. 오류 응답 [확정] (2026-11-30, 구현 `5fe21dd`의 `ErrorCode` · `GlobalExceptionHandler` · `SecurityConfig`와 대조)
 
-모양은 하나로 통일한다. `code`는 소문자 snake이고 화면은 `code`로 분기한다. `message`는 사용자에게 보여줄 한국어 문장이다. `details`는 필요할 때만 넣는다 (예: 스탭 비활성화를 막는 예약 목록).
+모양은 하나로 통일한다. `code`는 소문자 snake이고 화면은 `code`로 분기한다. `message`는 사용자에게 보여줄 한국어 문장이다. `details`는 필요할 때만 넣는다 (예: 스탭 삭제를 막는 예약 목록).
 
 ```json
 { "error": { "code": "pin_required", "message": "PIN을 입력해 주세요" } }
@@ -44,7 +44,7 @@
 | 매장 계정 이메일·비밀번호 틀림 (어느 쪽이 틀렸는지 말하지 않음) | `login_failed` | 401 | FR-ACC-02 |
 | 로그인 실패 잠금 중 (원장 PIN 재설정의 비밀번호 확인도 막힘) | `login_locked` | 429 | FR-ACC-02·09, C1, F11 |
 | 현재 근무자 없음 | `worker_required` | 403 | FR-ACC-10 |
-| PIN 틀림, "잠긴 기능 사용 허용"이 꺼진 스탭, 비활성 스탭 | `pin_invalid` | 400 | FR-ACC-04·08 |
+| PIN 틀림, "잠긴 기능 사용 허용"이 꺼진 스탭, 삭제한 스탭 | `pin_invalid` | 400 | FR-ACC-04·08 |
 | PIN 입력 차단 중 | `pin_locked` | 429 | FR-ACC-08, C22 |
 | 원장 PIN 재설정에서 매장 계정 비밀번호 확인 실패 (로그인 세션은 유지) | `password_mismatch` | 400 | FR-ACC-09, F11 |
 | 잠긴 기능인데 PIN 인증이 없거나 만료됨 | `pin_required` | 403 | FR-ACC-08, NFR-04 |
@@ -58,7 +58,7 @@
 | 캠페인 검토 체크 없음 | `review_required` | 409 | FR-CMP-06 |
 | 야간 발송 차단 | `night_send_blocked` | 409 | FR-CMP-07 |
 | 일 발송 한도 초과 | `daily_limit_exceeded` | 409 | FR-CMP-12 |
-| 그 밖의 상태 충돌 (시작 전 노쇼, 취소·노쇼 예약에 결제, 같은 캠페인 재발송, 남은 예약이 있는 스탭 비활성화, 다른 요청과 DB 잠금이 겹쳐 대기 시간 초과·교착. 잠금이 겹친 경우 message는 "다른 작업과 겹쳤습니다. 잠시 후 다시 시도해 주세요"이고 서버는 다시 시도하지 않는다) | `conflict` | 409 | FR-RSV-03, FR-PAY-01, FR-CMP-08, FR-ACC-04, F63 |
+| 그 밖의 상태 충돌 (시작 전 노쇼, 취소·노쇼 예약에 결제, 같은 캠페인 재발송, 남은 예약이 있는 스탭 삭제, 다른 요청과 DB 잠금이 겹쳐 대기 시간 초과·교착. 잠금이 겹친 경우 message는 "다른 작업과 겹쳤습니다. 잠시 후 다시 시도해 주세요"이고 서버는 다시 시도하지 않는다) | `conflict` | 409 | FR-RSV-03, FR-PAY-01, FR-CMP-08, FR-ACC-04, F63 |
 | 그 밖의 서버 오류 | `internal_error` | 500 | — |
 
 - Spring Security의 인증·인가 실패도 같은 모양으로 응답한다. 처리하는 곳은 나뉜다: 애플리케이션 예외는 전역 예외 처리(`@RestControllerAdvice`), 인증 실패는 `AuthenticationEntryPoint`, 인가 실패는 `AccessDeniedHandler`(CSRF 실패는 `csrf_invalid`). 모두 `SecurityConfig`의 예외 처리 설정에 있다.
@@ -85,7 +85,7 @@
 
 ### enum 값
 
-"5장 기재"는 명세서 5장에 이미 영문 값이 적혀 있는 것이다. 나머지("제안")는 5장의 한국어 값을 옮겨 정한 것이다. 값과 순서는 모두 구현(Keepsy `5fe21dd`)의 enum과 같다 (2026-11-30 대조).
+"5장 기재"는 명세서 5장에 이미 영문 값이 적혀 있는 것이다. 나머지("제안")는 5장의 한국어 값을 옮겨 정한 것이다. 값과 순서는 모두 구현(Keepsy `5fe21dd`)의 enum과 같다 (2026-11-30 대조). 시술 카테고리 · 매장 업종은 2026-12-01(Keepsy `d973862`)부터 매장별 값이다 (아래 표, F84).
 
 | 대상 | 값 | 출처 |
 | --- | --- | --- |
@@ -93,8 +93,8 @@
 | 동의 방법 | `TABLET` `PAPER` `VERBAL` `IMPORT` | 5장 기재 |
 | 메뉴 예측 속성 | `NORMAL` `EXCLUDE` `END_SIGNAL` | 5장 기재 |
 | 철회 경로 | `UNSUBSCRIBE`(수신 거부) `DIRECT`(직접 철회) | 제안 |
-| 시술 카테고리 | `NAIL` `LASH` `WAXING` `SEMI_PERMANENT` `ETC` | 제안 |
-| 매장 업종 | 시술 카테고리와 같은 5개 값 `NAIL` `LASH` `WAXING` `SEMI_PERMANENT` `ETC` (1개 이상 켠다. 가입 때 고르고 매장 설정에서 원장 PIN으로 켜고 끈다. 끄면 화면 선택지에서만 숨긴다: 시술 메뉴 · 기본 주기 설정, 예약 등록 · 수정의 시술 선택, 시술 마감의 시술 추가, 새 캠페인의 카테고리. 이미 고른 시술과 기존 메뉴 · 방문 · 예측 · 캠페인 데이터는 그대로 두고, 서버는 업종으로 다른 API를 막지 않는다. 기존 매장은 5개 모두 켜 둔다) | 확정 F72 (FR-ACC-01, FR-SET-01 · 02) |
+| 시술 카테고리 | 매장마다 정한다 (`service_category`, F84). 가입 때 만드는 기본 5개 `NAIL` `LASH` `WAXING` `SEMI_PERMANENT` `ETC`와 매장이 더한 `C{n}`. 순서는 매장의 카테고리 순서(만든 순, `GET /api/service-categories`)이고 기본 5개는 이 순서다. 요청의 카테고리 값은 형식(기본 5개 코드 또는 `C` 뒤에 숫자 1~9자리)만 검사하고 틀리면 `invalid` 400이다. 매장에 있는지까지 보는 API는 6절에 적는다. 추가 · 이름 수정 · 삭제 화면은 범위 제외 (F87) | 제안 (매장별 값은 F84 · Keepsy #536) |
+| 매장 업종 | 사용 중인(숨기지 않은) 시술 카테고리 코드 목록 (1개 이상 켠다. 가입 때 기본 5개 `NAIL` `LASH` `WAXING` `SEMI_PERMANENT` `ETC` 중에서 고르고 매장 설정에서 원장 PIN으로 켜고 끈다. 끄면 화면 선택지에서만 숨긴다: 시술 메뉴 · 기본 주기 설정, 예약 등록 · 수정의 시술 선택, 시술 마감의 시술 추가, 새 캠페인의 카테고리. 이미 고른 시술과 기존 메뉴 · 방문 · 예측 · 캠페인 데이터는 그대로 두고, 서버는 업종으로 다른 API를 막지 않는다(예외 F89: CSV 「시술카테고리」와 카테고리 기본 주기 수정은 입력값 검사로 사용 중인 카테고리만 받는다, 6절). 끈 카테고리는 F84의 삭제와 같은 숨김 칸(`service_category.deleted_at`)을 쓴다. 기존 매장은 5개 모두 켜 두었고(V13), V14가 켜 둔 상태를 그대로 옮겼다) | 확정 F72 · F89 (FR-ACC-01, FR-SET-01 · 02) |
 | 예약 상태 | `CONFIRMED` `COMPLETED` `CANCELED` `NO_SHOW` | 제안 (C8) |
 | 예약 경로 | `NAVER` `KAKAO` `PHONE` `STORE` `ETC` | 제안 (E3) |
 | 유입 경로 | `INSTAGRAM` `NAVER_SEARCH` `REFERRAL` `PASSING_BY` `ETC` | 제안 (FR-CUS-01) |
@@ -139,7 +139,7 @@
 
 기본값·토글 열은 명세서 2장을 옮긴 것이다. 다르면 명세서가 맞다. 키 이름에 역할 이름(OWNER/STAFF처럼 폐기된 역할 구조, A3)을 단독으로 쓰지 않는다.
 
-## 4. API 경로와 엔드포인트 [확정] (2026-11-30, 구현 `5fe21dd`의 컨트롤러 매핑 · 기능 키 전수 대조)
+## 4. API 경로와 엔드포인트 [확정] (2026-11-30, 구현 `5fe21dd`의 컨트롤러 매핑 · 기능 키 전수 대조. 2026-12-01 `d973862`과 컨트롤러 매핑 다시 전수 대조)
 
 ### 경로 규칙
 
@@ -160,7 +160,7 @@
 | `POST /api/session` | 매장 로그인 | 비로그인 | FR-ACC-02 |
 | `DELETE /api/session` | 로그아웃 (근무자·PIN 인증도 해제) | 매장 세션 | FR-ACC-02·10 |
 | `GET /api/session` | 매장 이름, 현재 근무자, PIN 인증 스탭·만료 시각, 기능별 공용/PIN 설정 | 매장 세션 | FR-ACC-08·10 |
-| `PUT /api/session/worker` | 근무자 PIN 입력 · 근무자 전환 | 매장 세션 | FR-ACC-10 |
+| `PUT /api/session/worker` | 근무자 PIN 입력 · 근무자 전환 (다른 스탭으로 바뀌면 PIN 인증 해제, F88) | 매장 세션 | FR-ACC-08 · 10 |
 | `POST /api/session/pin` | 잠긴 기능 PIN 인증 | 근무자 | FR-ACC-08 |
 | `PUT /api/session/pin` | PIN 인증 [연장] (F82) | 근무자 | FR-ACC-08 |
 | `DELETE /api/session/pin` | [잠금] | 근무자 | FR-ACC-08 |
@@ -178,7 +178,7 @@
 
 | 메서드 · 경로 | 하는 일 | 권한 | 요구사항 |
 | --- | --- | --- | --- |
-| `GET /api/customers` | 목록·검색·필터 (20건) | `CUSTOMER_VIEW` | FR-CUS-02 |
+| `GET /api/customers` | 목록·검색·필터 (서버 기본 20건, 화면은 7건, F86) | `CUSTOMER_VIEW` | FR-CUS-02 |
 | `POST /api/customers` | 등록 (개인정보 동의 필수, 선택 동의 함께) | `CUSTOMER_WRITE` | FR-CUS-01 |
 | `GET /api/customers/{customerId}` | 상세: 기본 정보(마스킹), 주의사항, 노쇼 횟수, 예약 제한, 방문 요약, 취향 | `CUSTOMER_VIEW` | FR-CUS-03·04·05·11 |
 | `GET /api/customers/{customerId}/reservations` | 고객의 예약 목록 (고객 상세의 예약 영역, 최신순) | `RESERVATION` | FR-CUS-03 |
@@ -270,7 +270,9 @@
 | `PUT /api/shop` | 매장 정보·요일별 영업시간·발신번호·수신 거부 번호·업종 (밀리는 예약이 있으면 응답에 목록) | `OWNER_PIN` | FR-SET-01·07 |
 | `GET /api/service-menus` | 시술 메뉴 (예약 화면에서도 씀) | 근무자 | FR-SET-02 |
 | `POST /api/service-menus` · `PATCH /api/service-menus/{menuId}` | 메뉴 추가 · 수정 (주기·예측 속성을 바꾸면 예측 재계산) | `OWNER_PIN` | FR-SET-02, FR-VIS-05 |
-| `GET` · `PUT /api/category-cycles` | 카테고리 기본 주기 조회 · 수정 | `OWNER_PIN` | FR-SET-02 |
+| `GET /api/service-categories` | 시술 카테고리 목록 (지운 것 포함, 기본 주기 · 메뉴 수. 화면 전체의 카테고리 이름 표시에 씀) | 근무자 | FR-SET-02, F84 |
+| `POST /api/service-categories` · `PATCH` · `DELETE /api/service-categories/{code}` | 카테고리 추가 · 이름 · 기본 주기 수정 · 삭제(숨김). 화면은 부르지 않음 (범위 제외, F87) | `OWNER_PIN` | FR-SET-02, F84 · F87 |
+| `GET` · `PUT /api/category-cycles` | 사용 중인 카테고리의 기본 주기 조회 · 수정 | `OWNER_PIN` | FR-SET-02 |
 | `GET /api/day-offs?from=&to=` | 매장·스탭 휴무일 (캘린더에서도 씀) | 근무자 | FR-SET-07 |
 | `POST /api/day-offs` · `DELETE /api/day-offs/{dayOffId}` | 휴무일 등록 (겹치는 예약이 있으면 응답에 목록) · 삭제 | `OWNER_PIN` | FR-SET-07 |
 | `GET` · `PUT /api/settings` | 이탈 신호 기간 상한, 귀속 기간, 일 발송 한도, 재발송 제한 기간, 가상 발송 실패 비율, 보관 기간 | `OWNER_PIN` | FR-SET-03·04·06 |
@@ -283,7 +285,7 @@
 4. 계약을 바꾼 커밋 메시지에는 바꾼 절을 적는다 (예: `CONTRACTS 2: add pin_locked`).
 5. 개발 저장소를 만들 때 이 문서를 그쪽으로 옮길지 정한다 [검토 필요]. 옮기면 그 뒤로는 개발 저장소가 기준이고, 여기에는 링크만 남긴다. 같은 계약을 두 곳에서 관리하지 않는다.
 
-## 6. 요청 · 응답 필드 [확정] (2026-11-30, 구현 `5fe21dd`과 영역별 주요 API 대조)
+## 6. 요청 · 응답 필드 [확정] (2026-11-30, 구현 `5fe21dd`과 영역별 주요 API 대조. 2026-12-01 `d973862`에서 바뀐 API 다시 대조)
 
 4절 엔드포인트의 요청 · 응답 필드다. 바꿀 때는 5절 절차를 따른다. 형식(camelCase, 날짜 · 시각, 페이지)과 오류 모양은 2 · 3절을 따른다.
 
@@ -337,7 +339,7 @@
 
 **`DELETE /api/session`** 로그아웃 (FR-ACC-02 · 10). 매장 세션. 성공하면 `204`이고 세션이 사라져 근무자 · PIN 인증도 함께 해제된다.
 
-**`PUT /api/session/worker`** 근무자 PIN 입력 · 근무자 전환 (FR-ACC-10). 매장 세션. 교대할 때도 같은 API에 다른 PIN을 넣는다. 잠긴 기능 PIN 인증(`POST /api/session/pin`)은 바꾸지 않는다 (D6).
+**`PUT /api/session/worker`** 근무자 PIN 입력 · 근무자 전환 (FR-ACC-10). 매장 세션. 교대할 때도 같은 API에 다른 PIN을 넣는다. 다른 스탭으로 바뀌면 잠긴 기능 PIN 인증(`POST /api/session/pin`)을 해제하고, 지금 근무자와 같은 스탭이 다시 넣으면 그대로 둔다 (F88, 이전: PIN 인증은 바꾸지 않음). 근무 중에 현재 근무자와 PIN 인증 스탭이 다를 수 있다는 것은 그대로다 (D6).
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
@@ -348,7 +350,7 @@
 | `id` | number | 현재 근무자가 된 스탭 ID |
 | `name` | string | 스탭 이름 |
 
-- 맞는 활성 스탭이 없으면(틀린 PIN, 비활성 스탭) `pin_invalid` 400
+- 맞는 활성 스탭이 없으면(틀린 PIN, 삭제한 스탭) `pin_invalid` 400
 - 매장 단위로 실패가 5회 쌓이면(연속 여부와 관계없이) 5분 동안 `pin_locked` 429이고 차단 후 0부터 다시 센다. 잠긴 기능 PIN 인증과 실패 횟수를 같이 센다 (C22). 성공해도 횟수를 되돌리지 않는다: 자기 PIN 성공으로 원장 PIN 추측 횟수를 비우지 못하게 (F60)
 
 **`POST /api/session/pin`** 잠긴 기능 PIN 인증 (FR-ACC-08). 근무자. "잠긴 기능 사용 허용" 스탭의 PIN만 통과하고, 현재 근무자가 아니어도 된다 (D6). 원장 스탭은 항상 허용이다 (FR-ACC-01).
@@ -363,7 +365,7 @@
 | `name` | string | 스탭 이름 (화면 상단 표시, FR-ACC-08) |
 | `expiresAt` | string | 인증 만료 시각. 인증한 때부터 10분이고, 잠긴 기능을 써도 늘어나지 않는다. 늘리려면 `PUT /api/session/pin` (F82, 이전: 5분 무입력 시 해제 · 쓸 때마다 연장) |
 
-- 틀린 PIN, "잠긴 기능 사용 허용"이 꺼진 스탭, 비활성 스탭은 모두 `pin_invalid` 400
+- 틀린 PIN, "잠긴 기능 사용 허용"이 꺼진 스탭, 삭제한 스탭은 모두 `pin_invalid` 400
 - 실패 차단은 근무자 PIN과 같은 매장 단위 횟수다: 실패가 5회 쌓이면(연속 여부와 관계없이, 성공해도 되돌리지 않음) 5분 동안 `pin_locked` 429 (C22, F60)
 - 다른 스탭이 인증하면 그 스탭으로 바뀐다
 
@@ -416,13 +418,13 @@
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
 | `password` | string | 예 | 매장 계정 비밀번호 |
-| `pin` | string | 예 | 새 원장 PIN. 숫자 4~6자리 (C21). 같은 매장 다른 스탭(비활성 포함)의 PIN과 같으면 `duplicate` 409. 원장의 지금 PIN과 같은 것은 허용 |
+| `pin` | string | 예 | 새 원장 PIN. 숫자 4~6자리 (C21). 같은 매장 다른 스탭(삭제한 스탭 포함)의 PIN과 같으면 `duplicate` 409. 원장의 지금 PIN과 같은 것은 허용 |
 
 - 비밀번호가 틀리면 `password_mismatch` 400이고 로그인 세션은 그대로다. 이 실패는 매장 로그인 실패 횟수에 넣어, 5회 연속이면 15분 동안 `login_locked` 429 (이번 실패로 잠기면 그 응답부터). 잠금 중에는 맞는 비밀번호도 거부한다. 비밀번호가 맞으면 횟수를 0으로 되돌린다 (C1, F11 · F14)
 - 검사 순서: 잠금 → 비밀번호 → PIN 중복. 형식이 틀린 요청(`invalid` 400)은 비밀번호를 보지 않으므로 실패 횟수에 넣지 않는다
 - 원장의 현재 근무자 · PIN 인증 세션은 그대로 둔다 (다음 PIN 입력부터 새 PIN). 스탭 PIN 재설정(`PUT /api/staff/{staffId}/pin`)과 같다
 
-**`GET /api/staff`** 활성 스탭 목록 (FR-RSV-01, FR-ACC-04). 근무자. 담당 스탭 선택용이라 비활성 스탭은 빠진다. 페이징 없음 (F22).
+**`GET /api/staff`** 활성 스탭 목록 (FR-RSV-01, FR-ACC-04). 근무자. 담당 스탭 선택용이라 삭제한 스탭은 빠진다. 페이징 없음 (F22).
 
 | 응답 필드 (배열의 원소) | 타입 | 설명 |
 | --- | --- | --- |
@@ -448,7 +450,7 @@
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
 | `name` | string | 예 | 1~50자 |
-| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 스탭(비활성 포함)의 PIN과 같으면 `duplicate` 409 (명세서 5장 staff) |
+| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 스탭(삭제한 스탭 포함)의 PIN과 같으면 `duplicate` 409 (명세서 5장 staff) |
 | `lockedFeatureAllowed` | boolean | 아니요 | "잠긴 기능 사용 허용". 기본 false (FR-ACC-03) |
 | `regularDaysOff` | string[] | 아니요 | 정기 휴무 요일(3절 「요일」), 중복 없이. 기본 빈 배열 (FR-SET-07) |
 
@@ -472,7 +474,7 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 다른 스탭(비활성 포함)의 PIN과 같으면 `duplicate` 409. 그 스탭의 지금 PIN과 같은 것은 허용 |
+| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 다른 스탭(삭제한 스탭 포함)의 PIN과 같으면 `duplicate` 409. 그 스탭의 지금 PIN과 같은 것은 허용 |
 
 - 원장 스탭이면 `invalid` 400. 원장 PIN은 매장 계정 비밀번호를 다시 확인하는 `PUT /api/owner-pin`(FR-ACC-09, F11)으로만 바꾼다
 - 다른 매장 · 없는 스탭이면 `not_found` 404
@@ -481,7 +483,7 @@
 **`DELETE /api/staff/{staffId}`** 스탭 삭제 (FR-ACC-04, F83, 이전: `POST /api/staff/{staffId}/deactivate`). `OWNER_PIN`. 본문 없음, 성공하면 `204`. 되살릴 수 없다. 스탭 행은 지우지 않고 상태만 바꾸므로 작성한 기록 · 메모 · 지난 방문의 담당 스탭 이름은 그대로 남는다.
 
 - 그 스탭의 확정 예약이 있으면 `conflict` 409이고 삭제하지 않는다. 지금 이후 예약과 마감 안 된 지난 예약(FR-DSH-05, E4)을 모두 보며, 고객 없는 예약도 포함한다 (E3, F34). `details`는 그 예약 목록, 시작 시각순 `[{ "id": number, "startAt": string, "customerName": string | null }]` (`pushedReservations`와 같은 모양). 다른 스탭으로 옮기거나(`PATCH /api/reservations/{reservationId}`) 마감 · 취소한 뒤 다시 부른다
-- 원장 스탭이면 `invalid` 400 (FR-ACC-01). 이미 삭제했으면 바꾸지 않고 `204`
+- 원장 스탭이면 `invalid` 400 (FR-ACC-01). 원장에게 확정 예약이 남아 있으면 위 `conflict`가 먼저 나온다(어느 쪽이든 삭제되지 않는다). 이미 삭제했으면 바꾸지 않고 `204`
 - 다른 매장 · 없는 스탭이면 `not_found` 404
 - 삭제한 스탭은 근무자 전환 · PIN 인증을 할 수 없고 `GET /api/staff`(담당 스탭 선택) · 스탭 관리 목록에서 빠진다. 그 PIN은 다른 스탭이 다시 쓸 수 없다(등록 · 재설정의 `duplicate` 검사에 그대로 들어간다). 지금 어느 세션의 현재 근무자이면 다음 요청부터 `worker_required` 403, PIN 인증 스탭이면 `pin_required` 403(원장 PIN 기능은 `owner_pin_required`) (F34)
 
@@ -723,7 +725,7 @@
 | --- | --- | --- |
 | `noteId` | number | 메모 ID |
 | `content` | string | 내용 |
-| `staff` | object | 작성 스탭 `{ "id", "name" }`. 비활성 스탭도 그대로 보여준다 |
+| `staff` | object | 작성 스탭 `{ "id", "name" }`. 삭제한 스탭도 그대로 보여준다 |
 | `writtenAt` | string | 작성 일시 |
 
 - 두 API 모두 다른 매장 · 삭제된 고객이면 `not_found` 404
@@ -909,7 +911,7 @@
 | `출생연도` | 아니오 | 4자리 정수, 1900~올해 |
 | `메모` | 아니오 | 2,000자 이하. 상담 메모로 저장하고 작성 스탭은 현재 근무자. 같은 고객에 내용이 완전히 같은 상담 메모가 있으면 만들지 않는다 (F5). 공백만이면 없음 |
 | `방문일` | 아니오 | `YYYY-MM-DD`, 오늘(Asia/Seoul) 이전 · 오늘 |
-| `시술카테고리` | 아니오 | `네일` · `속눈썹` · `왁싱` · `반영구` · `기타` (3절 「시술 카테고리」). 방문일과 둘 다 있거나 둘 다 없어야 한다 |
+| `시술카테고리` | 아니오 | 사용 중인 시술 카테고리(3절)의 이름. 기본 카테고리는 `네일` · `속눈썹` · `왁싱` · `반영구` · `기타`이고, 업종(F72)에서 끄거나 지운 카테고리 이름은 그 행의 오류다 (F89, Keepsy #536). 방문일과 둘 다 있거나 둘 다 없어야 한다 |
 
 - 비어 있는 선택 값은 없음으로 본다. 행 검사에 걸린 행은 고객 · 방문 · 시술 · 동의 · 상담 메모를 하나도 만들지 않고 건너뛴다
 - 새 고객: 개인정보 수집 · 이용 동의(`PRIVACY`)를 동의 방법 `IMPORT`로 기록하고, 마케팅 수신 동의는 행을 만들지 않아 미동의다 (F19)
@@ -972,7 +974,7 @@
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `staffId` | number | 예 | 담당 스탭. 다른 매장 스탭이면 `not_found` 404, 비활성 스탭이면 `invalid` 400 (FR-ACC-04) |
+| `staffId` | number | 예 | 담당 스탭. 다른 매장 스탭이면 `not_found` 404, 삭제한 스탭이면 `invalid` 400 (FR-ACC-04) |
 | `date` | string | 예 | 날짜 (`YYYY-MM-DD`) |
 | `minutes` | number | 예 | 소요 시간. 30분 단위가 아니면 `invalid` 400 |
 
@@ -985,7 +987,7 @@
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
 | `customerId` | number \| null | 아니요 | null이면 고객 없는 예약 (E3). 다른 매장 · 삭제된 고객이면 `not_found` 404 |
-| `staffId` | number | 예 | 담당 스탭. 다른 매장 스탭 `not_found` 404, 비활성 스탭 `invalid` 400 |
+| `staffId` | number | 예 | 담당 스탭. 다른 매장 스탭 `not_found` 404, 삭제한 스탭 `invalid` 400 |
 | `startAt` | string | 예 | 시작 시각(3절 시각 형식). 30분 단위 |
 | `minutes` | number | 아니요 | 소요 시간, 30분 단위. 빼면 예정 시술 메뉴 소요 시간 합계 |
 | `channel` | string | 아니요 | 예약 경로(3절). 빼면 `STORE` |
@@ -1021,7 +1023,7 @@
 | `channel` | string | 예약 경로(3절) |
 | `consultFirst` | boolean | [상담 후 진행] (A13). true면 화면에 "상담 후 진행"으로 표시한다 |
 | `memo` | string \| null | 메모. 고객 없는 예약이면 null (E3) |
-| `staff` | object | 담당 스탭 `{ "id": number, "name": string }`. 비활성 스탭도 그대로 보여준다 |
+| `staff` | object | 담당 스탭 `{ "id": number, "name": string }`. 삭제한 스탭도 그대로 보여준다 |
 | `services` | object[] | 예정 시술 `{ "serviceMenuId": number, "name": string, "price": number }`, 등록 순. `price`는 지금 메뉴 가격(원) |
 | `customer` | object \| null | `{ "id": number, "name": string \| null, "serviceCaution": string \| null, "healthCaution": string \| null }`. 주의사항은 상단 표시용이다 (FR-CUS-05). `healthCaution`은 건강 정보 동의 고객만 값이 있다 (D7). 삭제된 고객이면 `name`이 null (C12). 연락처는 넣지 않는다 (고객 상세에서 본다, NFR-04) |
 | `visitId` | number \| null | 완료된 예약의 방문 ID |
@@ -1531,7 +1533,7 @@
 | `revenue` | number | 매출(원): 결제일이 기간 안이고 취소되지 않은 결제 합계. 고객 없는 방문 · 삭제된 고객의 결제 포함 (FR-PAY-02, E3, C12) |
 | `visitCount` | number | 방문일이 기간 안인 방문 수. CSV로 가져온 방문은 빼고 고객 없는 방문은 넣는다 (FR-CUS-13, E3) |
 | `newCustomerCount` | number | 첫 방문일(가져온 방문 포함)이 기간 안인 고객 수. 고객 없는 방문은 빠지고 삭제된 고객은 센다 (E9, C12) |
-| `cycleRevisits` | object[] | 주기 내 재방문(FR-ANL-05, F58). 시술 카테고리(3절)마다 하나, 3절 순서로 5개. 0건 카테고리도 넣는다 |
+| `cycleRevisits` | object[] | 주기 내 재방문(FR-ANL-05, F58). 시술 카테고리(3절)마다 하나, 3절 순서. 사용 중인 카테고리는 0건이어도 넣고, 끄거나 지운 카테고리는 대상이 있을 때만 넣는다 (Keepsy #536, 이전: 고정 5개) |
 
 | 카테고리 필드 (`cycleRevisits`) | 타입 | 설명 |
 | --- | --- | --- |
@@ -1670,7 +1672,7 @@
 | `unsubscribeNumber` | string \| null | 수신 거부 번호 |
 | `openingHours` | object[] | 요일별 영업시간 7개, `MONDAY`부터 `SUNDAY` 순서. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null, "allDay": boolean }`. 시각은 3절 「시:분」, 정기 휴무인 요일은 `open` · `close`가 `null`이고 `allDay`가 false, 24시간 영업인 요일은 `open` · `close`가 `null`이고 `allDay`가 true (C7, F85) |
 | `retentionYears` | number | 보관 기간(년). 동의서 고지 문구에 쓴다 (FR-SET-06, FR-CUS-01, F40). 바꾸는 곳은 `PUT /api/settings` |
-| `industries` | string[] | 켜 둔 매장 업종(3절 「매장 업종」), 3절 순서. 1개 이상. 화면은 이 카테고리만 선택지로 보여 준다 (F72). 기존 매장은 5개 모두 |
+| `industries` | string[] | 켜 둔 매장 업종(3절 「매장 업종」), 3절 순서. 1개 이상. 화면은 이 카테고리만 선택지로 보여 준다 (F72). 매장이 더한 카테고리(`C{n}`)도 사용 중이면 들어간다 |
 
 - 근무자가 없으면 `worker_required` 403
 
@@ -1681,7 +1683,7 @@
 | `name` | string | 예 | 매장명. 1~100자, 앞뒤 공백을 빼고 저장 |
 | `phone` · `senderNumber` · `unsubscribeNumber` | string \| null | 아니요 | 매장 연락처 · 발신번호 · 수신 거부 번호. 국내 전화번호(0으로 시작하는 번호 예: `02-000-0000` `010-0000-0000` `080-000-0000`, 대표번호 `1588-0000`처럼 15xx · 16xx · 18xx). 하이픈은 있어도 없어도 되고 보낸 그대로 저장. 빼거나 빈 값이면 `null` (F39, NFR-08) |
 | `openingHours` | object[] | 예 | 요일별 영업시간 7개, 요일마다 한 번씩. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null, "allDay": boolean? }`. 시각은 3절 「시:분」이고 30분 단위(`:00` · `:30`), `open` < `close`(자정 넘김 없음). 둘 다 `null`이면 정기 휴무, 하나만 `null`이면 `invalid` (C7, F39). `allDay`가 true면 `open` · `close`는 보지 않고 24시간 영업(그날 00:00~24:00, 자정에 끝나는 예약까지 받고 자정을 넘는 예약은 받지 않음)으로 저장한다. 빼면 false (F85) |
-| `industries` | string[] | 아니요 | 켜 둘 매장 업종(3절 「매장 업종」). 보내면 그 목록으로 바꾸고, 빼면 바꾸지 않는다. 1개 이상, 같은 값 두 번 없이, 5개 값만. 어기면 `invalid` 400이고 아무것도 바뀌지 않는다. 끈 업종의 메뉴 · 방문 · 예측 · 캠페인은 그대로 둔다 (화면에서만 숨김, F72) |
+| `industries` | string[] | 아니요 | 켜 둘 매장 업종(3절 「매장 업종」). 보내면 그 목록으로 바꾸고, 빼면 바꾸지 않는다. 1개 이상, 같은 값 두 번 없이, 매장에 있는 카테고리 코드만. 어기면 `invalid` 400이고 아무것도 바뀌지 않는다. 보낸 코드는 사용 중으로 되돌리고 나머지 카테고리(매장이 더한 `C{n}` 포함)는 숨긴다. 그래서 화면은 사용 중인 추가 카테고리 코드도 함께 보낸다. 끈 업종의 메뉴 · 방문 · 예측 · 캠페인은 그대로 둔다 (화면에서만 숨김, F72) |
 
 | 응답 필드 | 타입 | 설명 |
 | --- | --- | --- |
@@ -1710,7 +1712,7 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `category` | string | 예 | 시술 카테고리(3절) |
+| `category` | string | 예 | 시술 카테고리(3절). 매장에 없는 코드면 `invalid` 400. 숨긴 카테고리는 받는다 (F72) |
 | `name` | string | 예 | 1~100자, 앞뒤 공백을 빼고 저장 |
 | `price` | number | 예 | 가격(원), 0 이상 정수 |
 | `durationMinutes` | number | 예 | 소요 시간(분). 30 이상이고 30의 배수 (예: 90 = 1시간 30분) |
@@ -1732,18 +1734,50 @@
 - 방문 화면의 "앞으로 ○○ 메뉴를 모두 주기 계산에서 제외"(FR-VIS-05)는 `{ "predictionAttribute": "EXCLUDE" }`만 보낸다
 - 다른 매장 · 없는 메뉴면 `not_found` 404
 
-**`GET /api/category-cycles`** 카테고리 기본 주기 (FR-SET-02, C16). `OWNER_PIN`. 메뉴 없는 가져온 방문의 예측에 쓴다 (E5).
+**`GET /api/service-categories`** 시술 카테고리 목록 (FR-SET-02, F84, Keepsy #536). 근무자. 지운 · 끈 카테고리도 넣는다(지난 기록의 이름 표시용). 순서는 3절 「시술 카테고리」. 페이징 없음.
 
 | 응답 필드 (배열의 원소) | 타입 | 설명 |
 | --- | --- | --- |
-| `category` | string | 시술 카테고리(3절). 5개 모두, 3절 순서 |
+| `code` | string | 카테고리 코드(3절) |
+| `name` | string \| null | 이름. 이름을 바꾸지 않은 기본 카테고리는 `null`이고 화면이 코드로 번역한다 |
+| `cycleMinDays` · `cycleMaxDays` | number | 카테고리 기본 주기 최소 · 최대(일) |
+| `menuCount` | number | 그 카테고리의 메뉴 수 |
+| `deleted` | boolean | 지웠거나 업종(F72)에서 끔 |
+
+**`POST /api/service-categories`** 카테고리 추가 (FR-SET-02, F84). `OWNER_PIN`. 성공하면 `201`과 `{ "code": string }`(새 코드 `C{n}`). 화면은 부르지 않는다 (범위 제외, F87).
+
+| 요청 필드 | 타입 | 필수 | 규칙 |
+| --- | --- | --- | --- |
+| `name` | string | 예 | 1~30자, 앞뒤 공백을 빼고 저장. 사용 중인 카테고리와 이름(기본 카테고리는 한국어 이름)이 같으면 `duplicate` 409 (`details`의 칸은 `name`) |
+| `cycleMinDays` · `cycleMaxDays` | number | 예 | 기본 주기(일). `1 ≤ cycleMinDays ≤ cycleMaxDays`. 어기면 `invalid` 400 |
+
+**`PATCH /api/service-categories/{code}`** 카테고리 이름 · 기본 주기 수정 (FR-SET-02, F84). `OWNER_PIN`. 보낸 칸만 바꾼다(`name` · `cycleMinDays` · `cycleMaxDays`, 규칙은 추가와 같음). 성공하면 `204`. 화면은 부르지 않는다 (F87).
+
+- 다른 매장 · 없는 · 지운 카테고리면 `not_found` 404. 이름이 겹치면 `duplicate` 409
+- 기본 주기가 실제로 바뀌면 그 카테고리에 메뉴 없는 방문이 있는 고객의 예측을 같은 트랜잭션에서 다시 계산한다 (FR-SET-02, FR-PRD-01)
+
+**`DELETE /api/service-categories/{code}?moveTo=&hideMenus=`** 카테고리 삭제 (FR-SET-02, F84). `OWNER_PIN`. 성공하면 `204`. 행을 지우지 않고 숨긴다(`deleted_at`). 지난 방문 · 예측 · 캠페인의 카테고리는 그대로 남는다. 화면은 부르지 않는다 (F87).
+
+| 쿼리 | 타입 | 필수 | 규칙 |
+| --- | --- | --- | --- |
+| `moveTo` | string | 아니요 | 그 카테고리의 메뉴를 옮길 사용 중인 카테고리 코드. 자기 자신이거나 사용 중이 아니면 `invalid` 400 (칸 `moveTo`) |
+| `hideMenus` | boolean | 아니요 | `true`면 메뉴를 옮기지 않고 카테고리와 함께 숨긴다. 기본 `false` |
+
+- 다른 매장 · 없는 · 이미 지운 카테고리면 `not_found` 404. 사용 중인 마지막 카테고리면 `invalid` 400
+- 메뉴가 있는데 `moveTo`도 `hideMenus=true`도 없으면 `conflict` 409
+
+**`GET /api/category-cycles`** 카테고리 기본 주기 (FR-SET-02, C16). `OWNER_PIN`. 메뉴 없는 가져온 방문의 예측에 쓴다 (E5). 설정 화면은 이 API 대신 `GET /api/service-categories`의 주기를 읽는다.
+
+| 응답 필드 (배열의 원소) | 타입 | 설명 |
+| --- | --- | --- |
+| `category` | string | 시술 카테고리(3절). 사용 중인 카테고리만, 3절 순서 (Keepsy #536, 이전: 5개 모두) |
 | `minDays` | number | 기본 주기 최소(일) |
 | `maxDays` | number | 기본 주기 최대(일) |
 
-**`PUT /api/category-cycles`** 카테고리 기본 주기 수정 (FR-SET-02). `OWNER_PIN`. 위와 같은 모양의 배열을 통째로 보낸다. 성공하면 `204`.
+**`PUT /api/category-cycles`** 카테고리 기본 주기 수정 (FR-SET-02). `OWNER_PIN`. 위와 같은 모양의 배열을 보내고, 보낸 카테고리만 바꾼다. 성공하면 `204`.
 
-- 카테고리 5개가 한 번씩 있어야 하고, `1 ≤ minDays ≤ maxDays`. 어기면 `invalid` 400
-- 꺼 둔 업종(`GET /api/shop`의 `industries`에 없는 카테고리)도 `GET` 응답에 그대로 들어가고 `PUT`에도 5개를 모두 보낸다. 꺼 둔 업종을 가리는 것은 화면이고(숨기기만, `GET /api/service-menus`도 같음), 가린 카테고리는 값을 그대로 다시 보낸다 (F72)
+- 사용 중인 카테고리만 한 번씩 보낼 수 있다. 끄거나 지운 카테고리, 두 번 보낸 카테고리, 빠진 `minDays` · `maxDays`, `1 ≤ minDays ≤ maxDays` 위반은 `invalid` 400 (F89, Keepsy #536, 이전: 5개를 모두 한 번씩 보내고 꺼 둔 업종도 값을 그대로 다시 보냄)
+- 꺼 둔 업종의 기본 주기는 그대로 남고 다시 켜면 그 값을 쓴다 (F72). `GET /api/service-menus`는 지금처럼 꺼 둔 카테고리의 메뉴도 주고, 가리는 것은 화면이다
 - 값이 바뀐 카테고리는 그 카테고리에 메뉴 없는 방문이 있는 고객의 예측을 같은 트랜잭션에서 다시 계산한다 (FR-SET-02, FR-PRD-01)
 
 **`GET /api/day-offs?from=&to=`** 매장 · 스탭 임시 휴무일 (FR-SET-07). 근무자. 캘린더가 휴무일을 고를 수 없게 표시하고(FR-RSV-02), 설정 화면이 목록으로 보여 준다. 페이징 없음 (F22).
@@ -1768,7 +1802,7 @@
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
 | `date` | string | 예 | 날짜(3절). 오늘(Asia/Seoul) 이후. 지난 날짜면 `invalid` 400 (F32) |
-| `staffId` | number \| null | 아니요 | 스탭 휴무면 스탭 ID, 빼거나 `null`이면 매장 휴무. 다른 매장 · 없는 스탭이면 `not_found` 404, 비활성 스탭이면 `invalid` 400 (FR-ACC-04, F32) |
+| `staffId` | number \| null | 아니요 | 스탭 휴무면 스탭 ID, 빼거나 `null`이면 매장 휴무. 다른 매장 · 없는 스탭이면 `not_found` 404, 삭제한 스탭이면 `invalid` 400 (FR-ACC-04, F32) |
 | `reason` | string \| null | 아니요 | 사유. 100자 이하, 앞뒤 공백을 빼고 빈 값이면 `null`로 저장 |
 
 | 응답 필드 | 타입 | 설명 |
