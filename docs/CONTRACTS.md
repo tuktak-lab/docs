@@ -17,7 +17,7 @@
 | 모든 입력은 서버에서 검증하고, 사용자 입력을 출력할 때 이스케이프한다 | NFR-08 |
 | 목록 API는 페이징한다. 고객 목록은 20건. 기간 조회는 기간을 최대 7일로 제한하고 페이징하지 않는다. 스탭 · 시술 메뉴 목록은 페이징하지 않고, 휴무일 조회는 최대 31일로 제한하고 페이징하지 않는다 | NFR-01, FR-CUS-02, C13, F13, F22 |
 | 매장 로그인 5회 연속 실패 시 15분 잠금. PIN은 매장 단위로 실패가 5회 쌓이면(연속 여부와 관계없이, 성공해도 되돌리지 않음) 5분 차단 | FR-ACC-02·08, C1·C22, F60 |
-| PIN 인증은 5분 무입력 또는 [잠금] 시 해제 | FR-ACC-08, C23 |
+| PIN 인증은 5분 무입력 또는 [잠금] 시 해제. F82로 인증 후 10분 · [연장]으로 바뀐다 (새 계약은 Keepsy #535에서 정함) | FR-ACC-08, C23, F82 |
 | 예약 저장 시 서버가 겹침을 다시 검사하고, 동시에 같은 시간을 잡으면 하나만 저장한다 | FR-RSV-04, C7 |
 | 검토자·검토 시각이 없는 발송 요청은 서버가 거부한다 | FR-CMP-06 |
 | 같은 캠페인은 중복 발송되지 않는다 | FR-CMP-08 |
@@ -170,7 +170,7 @@
 | `GET /api/staff?includeInactive=true` | 스탭 관리 화면용 목록 (비활성 스탭 포함) | `OWNER_PIN` | FR-ACC-04, FR-SET-05 |
 | `POST /api/staff` · `PATCH /api/staff/{staffId}` | 스탭 등록 · 이름·"잠긴 기능 사용 허용"·정기 휴무 요일 수정 (정기 휴무 요일 변경으로 밀리는 확정 예약이 있으면 응답에 목록, 자동 취소 없음) | `OWNER_PIN` | FR-ACC-03, FR-SET-07, F12 |
 | `PUT /api/staff/{staffId}/pin` | 스탭 PIN 재설정 | `OWNER_PIN` | FR-ACC-03 |
-| `POST /api/staff/{staffId}/deactivate` | 비활성화 (남은 예약이 있으면 `conflict` + `details`에 예약 목록) | `OWNER_PIN` | FR-ACC-04 |
+| `POST /api/staff/{staffId}/deactivate` | 비활성화. F83으로 삭제로 바뀐다 [검토 필요, Keepsy #537] (남은 예약이 있으면 `conflict` + `details`에 예약 목록) | `OWNER_PIN` | FR-ACC-04 |
 | `PUT /api/feature-locks` | 기능별 공용/PIN 설정 변경 | `OWNER_PIN` | FR-ACC-05 |
 
 **고객 (CUS)**
@@ -360,7 +360,7 @@
 | --- | --- | --- |
 | `id` | number | PIN 인증 스탭 ID |
 | `name` | string | 스탭 이름 (화면 상단 표시, FR-ACC-08) |
-| `expiresAt` | string | 인증 만료 시각. 5분 동안 잠긴 기능을 쓰지 않으면 풀리고, 쓸 때마다 5분 연장된다 (C23) |
+| `expiresAt` | string | 인증 만료 시각. 5분 동안 잠긴 기능을 쓰지 않으면 풀리고, 쓸 때마다 5분 연장된다. F82로 인증 후 10분 · 연장 API로 바뀐다 [검토 필요, Keepsy #535] (C23) |
 
 - 틀린 PIN, "잠긴 기능 사용 허용"이 꺼진 스탭, 비활성 스탭은 모두 `pin_invalid` 400
 - 실패 차단은 근무자 PIN과 같은 매장 단위 횟수다: 실패가 5회 쌓이면(연속 여부와 관계없이, 성공해도 되돌리지 않음) 5분 동안 `pin_locked` 429 (C22, F60)
@@ -422,6 +422,7 @@
 | --- | --- | --- |
 | `id` | number | 스탭 ID |
 | `name` | string | 이름 |
+| `owner` | boolean | 원장 스탭이면 true. 예약 관리의 기본 스탭 필터가 쓴다 (F81) |
 
 - 정렬: 원장 먼저, 그다음 등록 순(ID)
 
@@ -471,7 +472,7 @@
 - 다른 매장 · 없는 스탭이면 `not_found` 404
 - 그 스탭의 현재 근무자 · PIN 인증 세션은 그대로 둔다 (다음 PIN 입력부터 새 PIN)
 
-**`POST /api/staff/{staffId}/deactivate`** 스탭 비활성화 (FR-ACC-04). `OWNER_PIN`. 본문 없음, 성공하면 `204`. 작성한 기록 · 메모는 그대로 남는다.
+**`POST /api/staff/{staffId}/deactivate`** 스탭 비활성화 (FR-ACC-04). F83으로 삭제로 바뀐다. 새 계약은 Keepsy #537에서 정한다 [검토 필요]. `OWNER_PIN`. 본문 없음, 성공하면 `204`. 작성한 기록 · 메모는 그대로 남는다.
 
 - 그 스탭의 확정 예약이 있으면 `conflict` 409이고 비활성화하지 않는다. 지금 이후 예약과 마감 안 된 지난 예약(FR-DSH-05, E4)을 모두 보며, 고객 없는 예약도 포함한다 (E3, F34). `details`는 그 예약 목록, 시작 시각순 `[{ "id": number, "startAt": string, "customerName": string | null }]` (`pushedReservations`와 같은 모양). 다른 스탭으로 옮기거나(`PATCH /api/reservations/{reservationId}`) 마감 · 취소한 뒤 다시 부른다
 - 원장 스탭이면 `invalid` 400 (FR-ACC-01). 이미 비활성이면 바꾸지 않고 `204`
