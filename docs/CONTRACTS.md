@@ -167,10 +167,10 @@
 | `GET /api/virtual-mailbox?email=` | 가상 메일함 (비밀번호 재설정 메일 확인, 개발 · 시연용) | 비로그인 | FR-ACC-06 |
 | `PUT /api/owner-pin` | 매장 계정 비밀번호를 다시 확인하고 원장 PIN 재설정 | 매장 세션 | FR-ACC-09 |
 | `GET /api/staff` | 활성 스탭 목록 (담당 스탭 선택용) | 근무자 | FR-RSV-01, FR-ACC-04 |
-| `GET /api/staff?includeInactive=true` | 스탭 관리 화면용 목록 (비활성 스탭 포함) | `OWNER_PIN` | FR-ACC-04, FR-SET-05 |
+| `GET /api/staff?includeInactive=true` | 스탭 관리 화면용 목록 (삭제한 스탭은 빠짐, F83) | `OWNER_PIN` | FR-ACC-04, FR-SET-05 |
 | `POST /api/staff` · `PATCH /api/staff/{staffId}` | 스탭 등록 · 이름·"잠긴 기능 사용 허용"·정기 휴무 요일 수정 (정기 휴무 요일 변경으로 밀리는 확정 예약이 있으면 응답에 목록, 자동 취소 없음) | `OWNER_PIN` | FR-ACC-03, FR-SET-07, F12 |
 | `PUT /api/staff/{staffId}/pin` | 스탭 PIN 재설정 | `OWNER_PIN` | FR-ACC-03 |
-| `POST /api/staff/{staffId}/deactivate` | 비활성화. F83으로 삭제로 바뀐다 [검토 필요, Keepsy #537] (남은 예약이 있으면 `conflict` + `details`에 예약 목록) | `OWNER_PIN` | FR-ACC-04 |
+| `DELETE /api/staff/{staffId}` | 스탭 삭제 (F83, 이전: `POST /api/staff/{staffId}/deactivate`). 남은 예약이 있으면 `conflict` + `details`에 예약 목록 | `OWNER_PIN` | FR-ACC-04 |
 | `PUT /api/feature-locks` | 기능별 공용/PIN 설정 변경 | `OWNER_PIN` | FR-ACC-05 |
 
 **고객 (CUS)**
@@ -410,7 +410,7 @@
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
 | `password` | string | 예 | 매장 계정 비밀번호 |
-| `pin` | string | 예 | 새 원장 PIN. 숫자 4~6자리 (C21). 같은 매장 다른 스탭(비활성 포함)의 PIN과 같으면 `duplicate` 409. 원장의 지금 PIN과 같은 것은 허용 |
+| `pin` | string | 예 | 새 원장 PIN. 숫자 4~6자리 (C21). 같은 매장 다른 스탭(삭제한 스탭 제외, F83)의 PIN과 같으면 `duplicate` 409. 원장의 지금 PIN과 같은 것은 허용 |
 
 - 비밀번호가 틀리면 `password_mismatch` 400이고 로그인 세션은 그대로다. 이 실패는 매장 로그인 실패 횟수에 넣어, 5회 연속이면 15분 동안 `login_locked` 429 (이번 실패로 잠기면 그 응답부터). 잠금 중에는 맞는 비밀번호도 거부한다. 비밀번호가 맞으면 횟수를 0으로 되돌린다 (C1, F11 · F14)
 - 검사 순서: 잠금 → 비밀번호 → PIN 중복. 형식이 틀린 요청(`invalid` 400)은 비밀번호를 보지 않으므로 실패 횟수에 넣지 않는다
@@ -426,7 +426,7 @@
 
 - 정렬: 원장 먼저, 그다음 등록 순(ID)
 
-**`GET /api/staff?includeInactive=true`** 스탭 관리 화면용 목록 (FR-ACC-04, FR-SET-05). `OWNER_PIN`. 비활성 스탭도 넣는다. 위 필드에 아래를 더한다. PIN 해시는 어느 응답에도 넣지 않는다.
+**`GET /api/staff?includeInactive=true`** 스탭 관리 화면용 목록 (FR-ACC-04, FR-SET-05). `OWNER_PIN`. 삭제한 스탭은 빠진다 (F83, 이전: 비활성 스탭 포함). 위 필드에 아래를 더한다. PIN 해시는 어느 응답에도 넣지 않는다.
 
 | 응답 필드 (추가) | 타입 | 설명 |
 | --- | --- | --- |
@@ -442,7 +442,7 @@
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
 | `name` | string | 예 | 1~50자 |
-| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 스탭(비활성 포함)의 PIN과 같으면 `duplicate` 409 (명세서 5장 staff) |
+| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 스탭(삭제한 스탭 제외, F83)의 PIN과 같으면 `duplicate` 409 (명세서 5장 staff) |
 | `lockedFeatureAllowed` | boolean | 아니요 | "잠긴 기능 사용 허용". 기본 false (FR-ACC-03) |
 | `regularDaysOff` | string[] | 아니요 | 정기 휴무 요일(3절 「요일」), 중복 없이. 기본 빈 배열 (FR-SET-07) |
 
@@ -466,16 +466,16 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 다른 스탭(비활성 포함)의 PIN과 같으면 `duplicate` 409. 그 스탭의 지금 PIN과 같은 것은 허용 |
+| `pin` | string | 예 | 숫자 4~6자리 (C21). 같은 매장 다른 스탭(삭제한 스탭 제외, F83)의 PIN과 같으면 `duplicate` 409. 그 스탭의 지금 PIN과 같은 것은 허용 |
 
 - 원장 스탭이면 `invalid` 400. 원장 PIN은 매장 계정 비밀번호를 다시 확인하는 `PUT /api/owner-pin`(FR-ACC-09, F11)으로만 바꾼다
 - 다른 매장 · 없는 스탭이면 `not_found` 404
 - 그 스탭의 현재 근무자 · PIN 인증 세션은 그대로 둔다 (다음 PIN 입력부터 새 PIN)
 
-**`POST /api/staff/{staffId}/deactivate`** 스탭 비활성화 (FR-ACC-04). F83으로 삭제로 바뀐다. 새 계약은 Keepsy #537에서 정한다 [검토 필요]. `OWNER_PIN`. 본문 없음, 성공하면 `204`. 작성한 기록 · 메모는 그대로 남는다.
+**`DELETE /api/staff/{staffId}`** 스탭 삭제 (FR-ACC-04, F83. 이전: `POST /api/staff/{staffId}/deactivate` 비활성화). `OWNER_PIN`. 본문 없음, 성공하면 `204`. 행을 지우지 않고 상태만 바꾸며, 작성한 기록 · 메모 · 지난 방문의 담당 스탭 이름은 그대로 남는다. 이 문서에서 "비활성 스탭"은 삭제한 스탭을 뜻한다.
 
-- 그 스탭의 확정 예약이 있으면 `conflict` 409이고 비활성화하지 않는다. 지금 이후 예약과 마감 안 된 지난 예약(FR-DSH-05, E4)을 모두 보며, 고객 없는 예약도 포함한다 (E3, F34). `details`는 그 예약 목록, 시작 시각순 `[{ "id": number, "startAt": string, "customerName": string | null }]` (`pushedReservations`와 같은 모양). 다른 스탭으로 옮기거나(`PATCH /api/reservations/{reservationId}`) 마감 · 취소한 뒤 다시 부른다
-- 원장 스탭이면 `invalid` 400 (FR-ACC-01). 이미 비활성이면 바꾸지 않고 `204`
+- 그 스탭의 확정 예약이 있으면 `conflict` 409이고 삭제하지 않는다. 지금 이후 예약과 마감 안 된 지난 예약(FR-DSH-05, E4)을 모두 보며, 고객 없는 예약도 포함한다 (E3, F34). `details`는 그 예약 목록, 시작 시각순 `[{ "id": number, "startAt": string, "customerName": string | null }]` (`pushedReservations`와 같은 모양). 다른 스탭으로 옮기거나(`PATCH /api/reservations/{reservationId}`) 마감 · 취소한 뒤 다시 부른다
+- 원장 스탭이면 `invalid` 400 (FR-ACC-01). 이미 삭제한 스탭의 응답은 Keepsy #551 구현을 따른다 [검토 필요]
 - 다른 매장 · 없는 스탭이면 `not_found` 404
 - 비활성 스탭은 근무자 전환 · PIN 인증을 할 수 없고 `GET /api/staff`(담당 스탭 선택)에서 빠진다. 지금 어느 세션의 현재 근무자이면 다음 요청부터 `worker_required` 403, PIN 인증 스탭이면 `pin_required` 403(원장 PIN 기능은 `owner_pin_required`) (F34)
 
@@ -1662,7 +1662,7 @@
 | `phone` | string \| null | 매장 연락처 (광고 표기, FR-CMP-04) |
 | `senderNumber` | string \| null | 발신번호 |
 | `unsubscribeNumber` | string \| null | 수신 거부 번호 |
-| `openingHours` | object[] | 요일별 영업시간 7개, `MONDAY`부터 `SUNDAY` 순서. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null }`. 시각은 3절 「시:분」, 정기 휴무인 요일은 `open` · `close`가 `null` (C7) |
+| `openingHours` | object[] | 요일별 영업시간 7개, `MONDAY`부터 `SUNDAY` 순서. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null, "allDay": boolean }`. 시각은 3절 「시:분」, 정기 휴무인 요일은 `open` · `close`가 `null`이고 `allDay` false (C7). 24시간 영업인 요일은 `open` · `close`가 `null`이고 `allDay` true (F85) |
 | `retentionYears` | number | 보관 기간(년). 동의서 고지 문구에 쓴다 (FR-SET-06, FR-CUS-01, F40). 바꾸는 곳은 `PUT /api/settings` |
 | `industries` | string[] | 켜 둔 매장 업종(3절 「매장 업종」), 3절 순서. 1개 이상. 화면은 이 카테고리만 선택지로 보여 준다 (F72). 기존 매장은 5개 모두 |
 
@@ -1674,7 +1674,7 @@
 | --- | --- | --- | --- |
 | `name` | string | 예 | 매장명. 1~100자, 앞뒤 공백을 빼고 저장 |
 | `phone` · `senderNumber` · `unsubscribeNumber` | string \| null | 아니요 | 매장 연락처 · 발신번호 · 수신 거부 번호. 국내 전화번호(0으로 시작하는 번호 예: `02-000-0000` `010-0000-0000` `080-000-0000`, 대표번호 `1588-0000`처럼 15xx · 16xx · 18xx). 하이픈은 있어도 없어도 되고 보낸 그대로 저장. 빼거나 빈 값이면 `null` (F39, NFR-08) |
-| `openingHours` | object[] | 예 | 요일별 영업시간 7개, 요일마다 한 번씩. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null }`. 시각은 3절 「시:분」이고 30분 단위(`:00` · `:30`), `open` < `close`(자정 넘김 없음). 둘 다 `null`이면 정기 휴무, 하나만 `null`이면 `invalid` (C7, F39) |
+| `openingHours` | object[] | 예 | 요일별 영업시간 7개, 요일마다 한 번씩. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null }`. 시각은 3절 「시:분」이고 30분 단위(`:00` · `:30`), `open` < `close`(자정 넘김 없음). 둘 다 `null`이면 정기 휴무, 하나만 `null`이면 `invalid` (C7, F39). `"allDay": true`(선택, 기본 false)면 24시간 영업이고 `open` · `close`는 보지 않는다. 그날 00:00부터 자정에 끝나는 예약까지 잡을 수 있다 (F85) |
 | `industries` | string[] | 아니요 | 켜 둘 매장 업종(3절 「매장 업종」). 보내면 그 목록으로 바꾸고, 빼면 바꾸지 않는다. 1개 이상, 같은 값 두 번 없이, 5개 값만. 어기면 `invalid` 400이고 아무것도 바뀌지 않는다. 끈 업종의 메뉴 · 방문 · 예측 · 캠페인은 그대로 둔다 (화면에서만 숨김, F72) |
 
 | 응답 필드 | 타입 | 설명 |
