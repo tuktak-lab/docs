@@ -93,7 +93,7 @@ compose.yaml    로컬 MySQL 8.4: 개발 mysql(3306) · 테스트 mysql-test(330
 - ID가 들어가는 화면은 동적 경로(`/customers/[id]`) 대신 쿼리로 연다: `/customers/detail?id=12`. 빌드할 때 고객 ID를 알 수 없기 때문이다.
 - `next/image`의 이미지 최적화를 쓰지 않는다 (`images.unoptimized`). 시술 사진은 서명 URL을 그대로 쓴다 (NFR-07).
 
-## 4. 모듈 구성 [확정] (구현 Keepsy `5fe21dd` 기준)
+## 4. 모듈 구성 [확정] (구현 Keepsy `d973862` 기준)
 
 ### 백엔드 패키지
 
@@ -101,7 +101,7 @@ compose.yaml    로컬 MySQL 8.4: 개발 mysql(3306) · 테스트 mysql-test(330
 
 | 패키지 (예) | 영역 코드 | 담는 것 |
 | --- | --- | --- |
-| `account` | ACC · SET 일부 | 매장 가입·로그인, 비밀번호 재설정(가상 메일함), 스탭, PIN 인증, 근무자 전환, 기능별 공용/PIN 설정. `shop` 테이블을 다루는 매장 정보·영업시간, 발송·보관 설정, 카테고리 기본 주기도 여기 둔다 (F21) |
+| `account` | ACC · SET 일부 | 매장 가입·로그인, 비밀번호 재설정(가상 메일함), 스탭, PIN 인증, 근무자 전환, 기능별 공용/PIN 설정. `shop` 테이블을 다루는 매장 정보·영업시간, 발송·보관 설정도 여기 둔다 (F21). 매장 업종(F72)은 `settings`의 시술 카테고리를 `port`(`ShopCategories`)로 부른다 |
 | `customer` | CUS | 고객, 동의 이력, 취향 태그, 상담 메모, 사진, CSV 일괄 등록, 삭제(파기) |
 | `reservation` | RSV | 예약, 예정 시술, 예약 가능 시간 계산, 캘린더 |
 | `visit` | VIS · PAY | 방문, 실제 시술, 결제, 시술 마감 카드 |
@@ -110,7 +110,7 @@ compose.yaml    로컬 MySQL 8.4: 개발 mysql(3306) · 테스트 mysql-test(330
 | `analytics` | ANL | 전환 퍼널, 귀속 계산, 연결 매출, 매장 기본 지표, 예측 정확도, 대조군 비교 |
 | `dashboard` | DSH | 대시보드 조회 조합 |
 | `search` | SCH | 고객 통합 검색, 미매칭 검색어 (기능 키워드 사전은 프론트 정적 파일). 두 API는 남아 있으나 화면은 부르지 않는다 (FR-SCH-04 · 06 범위 제외, F75) |
-| `settings` | SET | 시술 메뉴, 휴무일 (`shop` 테이블 칸은 `account`, F21) |
+| `settings` | SET | 시술 메뉴, 시술 카테고리 · 카테고리 기본 주기(`service_category`, F84, Keepsy #536), 휴무일 (`shop` 테이블 칸은 `account`, F21) |
 | `common` | NFR | 보안 설정(`security`), 권한 검사, 오류 응답(`error`), 접근 로그(`audit`), 시간대(`time`), 페이지 응답(`web`). 정적 화면 경로 설정은 3장 「서버 하나로 띄우기」를 할 때만 둔다 (지금은 없음) |
 
 - 계층은 Controller → Service → Repository (`docs/DEVELOPMENT.md` 「4」).
@@ -171,7 +171,16 @@ frontend/
 **공통 UI 동작** (요구사항 상세의 구현 방식):
 
 - 공통 로딩 화면(`LoadingScreen`): 화면 경로가 바뀐 뒤 GET 조회가 0.7초를 넘으면 보이고, 조회가 끝나거나 PIN 창이 뜨거나 20초가 지나면 닫힌다. 검색 · 더 보기 · 저장에는 보이지 않는다 (NFR-01 ④, Keepsy #521).
-- 목록 이동: 고객 목록 · 인사이트는 20건씩(고객 목록은 F86으로 7건, Keepsy #540) 페이지 번호(`Pager`, Keepsy #528). 다른 목록(파기 대상 · 동의 재확인 · 캠페인 상세 수신자 · 히스토리 등)은 「더 보기」로 이어 받는다 (100건 넘게도 이어 받음, Keepsy #508 · #511).
+- 목록 이동: 아래 목록은 페이지 번호(`Pager`, Keepsy #528)로 넘긴다. 그 밖의 목록(파기 대상 · 시술 히스토리 등)은 「더 보기」로 이어 받는다 (100건 넘게도 이어 받음, Keepsy #508 · #511).
+
+  | 목록 | 한 페이지 | 방식 | 근거 |
+  | --- | --- | --- | --- |
+  | 고객 목록 | 7건 | 서버 페이징 (`size=7`, 서버 기본은 20) | FR-CUS-02, F86, Keepsy #540 · #557 |
+  | 재방문 관리(인사이트) | 5건 | 서버 페이징 (`size=5`) | FR-PRD-05, Keepsy #557 |
+  | 캠페인 목록 | 5건 | `size=100`으로 받아 화면에서 나눔. 100건을 넘으면 안내를 보인다 | FR-CMP-10, Keepsy #554 |
+  | 캠페인 고객별 결과 | 10건 | 서버 페이징 | FR-CMP-10, Keepsy #554 |
+  | 템플릿 | 5건 | `size=100`으로 받아 화면에서 나눔 | FR-CMP-03, Keepsy #554 |
+  | 동의 재확인 대상 | 10건 | 받은 목록을 화면에서 나눔. 이름 · 전화번호 검색 | FR-CMP-13, Keepsy #554 |
 - 전화번호 입력칸은 하이픈을 자동으로 넣는다(`src/lib/phone.ts`, Keepsy #529). 서버 형식 규칙은 CONTRACTS 6장이다.
 - 탭별 사용 가이드(Driver.js, Keepsy #471)와 맨 위로 버튼(Keepsy #437)은 요구사항 ID 없는 보조 UI다.
 
@@ -205,7 +214,7 @@ frontend/
 | `/campaigns/reconfirm` | 동의 재확인 대상 | `CAMPAIGN_VIEW` | FR-CMP-13 |
 | `/virtual-phone` | 가상 휴대폰 | `CAMPAIGN_SEND` | FR-CMP-11·16 |
 | `/analytics` | 성과 분석 (캠페인 전환 퍼널·연결 매출·대조군 비교, 매출·주기 내 재방문율·예측 정확도) | `SALES_ANALYTICS` (영역별 `CAMPAIGN_VIEW`) | FR-ANL-01·02·05~07·09 |
-| `/settings` | 매장 설정 (탭: 매장 정보·영업시간, 시술 메뉴, 휴무일, 예측 기준, 발송, 보관 기간, 스탭·PIN·기능 잠금) | `OWNER_PIN` (원장 PIN 재설정 FR-ACC-09는 원장 PIN 없이 매장 계정 비밀번호로, `docs/CONTRACTS.md` 「4」 `PUT /api/owner-pin`) | FR-SET-01~07, FR-ACC-03~05·09 |
+| `/settings` | 매장 설정. 탭 5개: 매장 운영(매장 정보·영업시간·휴무일) / 시술 메뉴 · 기본 주기 / 고객 관리(예측 기준·발송·보관 기간) / 스탭 관리(스탭·정기 휴무·원장 PIN 재설정) / 권한 관리(기능 잠금). `/settings#st-…`로 열면 그 구역이 있는 탭을 연다 (Keepsy #543 · #564) | `OWNER_PIN` (원장 PIN 재설정 FR-ACC-09는 원장 PIN 없이 매장 계정 비밀번호로, `docs/CONTRACTS.md` 「4」 `PUT /api/owner-pin`) | FR-SET-01~07, FR-ACC-03~05·09 |
 | `/design-system` | 디자인 시스템 (개발용. 메뉴에 없음, 나중에 쓸 수 있어 유지, 2026-11-23 결정) | — | — |
 
 ## 5. 데이터
@@ -220,6 +229,7 @@ erDiagram
     shop ||--o{ day_off : ""
     shop ||--o{ customer : ""
     shop ||--o{ service_menu : ""
+    shop ||--o{ service_category : "카테고리 (F84)"
     shop ||--o{ message_template : ""
     staff |o--o{ day_off : "스탭 휴무"
     customer ||--o{ customer_prediction : "카테고리별"
@@ -252,7 +262,7 @@ erDiagram
     campaign_message |o--o{ visit_service : "귀속 (F15)"
 ```
 
-주요 관계만 그렸다. `shop`과의 관계는 모든 업무 테이블에 있고(5장), 작성·처리 스탭(상담 메모, 동의, 캠페인 검토자)과 `payment.customer_id`, `access_log`·`search_miss_log`, 매장만 참조하는 `password_reset_token`·`virtual_mail`은 생략했다. 그림의 관계는 DB 외래 키 기준이다. 서로 다른 패키지(4장) 사이의 관계는 JPA에서 객체로 매핑하지 않고 ID로 참조한다 (`docs/DEVELOPMENT.md` 「4」 「도메인 연동」).
+주요 관계만 그렸다. `shop`과의 관계는 모든 업무 테이블에 있고(5장), 작성·처리 스탭(상담 메모, 동의, 캠페인 검토자)과 `payment.customer_id`, `access_log`·`search_miss_log`, 매장만 참조하는 `password_reset_token`·`virtual_mail`은 생략했다. 그림의 관계는 DB 외래 키 기준이다. 시술 카테고리를 담는 칸(`service_menu` · `visit_service` · `customer_prediction` · `preference_tag` · `campaign_message` 등의 `category`)은 `service_category.code`를 문자열로 저장하고 외래 키는 없다 (V14). 서로 다른 패키지(4장) 사이의 관계는 JPA에서 객체로 매핑하지 않고 ID로 참조한다 (`docs/DEVELOPMENT.md` 「4」 「도메인 연동」).
 
 ### 구현 메모
 
@@ -269,13 +279,13 @@ erDiagram
 | 로그인·PIN 실패 잠금 상태 | 실패 횟수·잠금 해제 시각을 `shop`에 둔다 (서버 재시작 뒤에도 유지). 로그인·원장 PIN 재설정의 비밀번호 재확인·PIN 입력은 매장 행을 `SELECT … FOR UPDATE`로 잠근 한 트랜잭션에서 잠금 확인 → 검증 → 횟수 갱신을 한다 (F11·F14). 비밀번호 재설정 토큰은 `password_reset_token` 표에 해시로 두고, 사용은 `사용 시각 IS NULL AND 만료 시각 > now` 조건부 UPDATE로 한 번만 성공시킨다 | [확정] F14 |
 | 스키마 관리 | Flyway migration 파일(`V{n}__{설명}.sql`)로 관리한다. 이미 적용된 파일은 고치지 않고 새 버전을 더한다. `ddl-auto`로 테이블을 만들지 않는다 | [확정] Flyway (A14) / [제안] 운영 규칙 |
 | migration 버전 번호 | 여러 사람이 동시에 만들어 번호가 겹치지 않도록 첫 스키마는 이슈별로 미리 정한다: V1 매장·스탭·휴무일·시술 메뉴(Keepsy #6), V2 고객·동의·취향 태그·상담 메모(#7), V3 예약·방문·시술 항목·결제·사진(#8), V4 예측·예측 스냅샷(#9), V5 템플릿·캠페인·캠페인 메시지(#10), V6 접근 로그·미매칭 검색어 로그(#11). 그 뒤 migration은 V7부터 `main`에 머지되는 순서로 번호를 붙이고, 머지 전에 `main`의 마지막 번호를 확인해 겹치면 올린다. 뒤 번호 테이블을 가리키는 외래 키(예: V3 `reservation_service`·`visit_service`의 귀속 발송 ID → V5 `campaign_message`)는 뒤 번호 파일에서 `ALTER TABLE`로 추가한다. 첫 스키마 PR은 V1→V6 순서로 머지한다. 순서가 어긋나 로컬 DB에서 Flyway 검증이 실패하면 그 로컬 개발 DB를 다시 만든다(로컬 데이터 삭제). 볼륨을 모두 지우는 `docker compose down -v`는 데모 DB까지 지우므로 쓰지 않는다. 방법은 다음 행과 `docs/DEVELOPMENT.md` 「6」 | 2026-11-23 팀 결정 |
-| V7 이후 migration | V7 `campaign_target`(F41), V8 `consent.corrects_consent_id`(F44), V9 `campaign_message.send_after`(F48), V10 `password_reset_token` · `virtual_mail`(F14 · F49), V11 `prediction_snapshot.churn_signal_days`(F57), V12 인덱스 2개(8장), V13 `shop.industries`(켜 둔 업종을 쉼표로 이은 문자열, 기본값 5개 모두라 기존 매장은 모두 켜짐, F72). 개발 · 데모 DB 볼륨이 따로 있으므로(3장) `down -v`처럼 볼륨을 모두 지우는 명령은 데모 데이터도 지운다. 지울 볼륨을 확인하고 필요한 것만 지운다 (`docs/DEVELOPMENT.md` 「6」) | 구현: Keepsy main (V1~V13) |
-| 잠금 순서 | 업무별로 코드에서 확인한 잠금 획득 순서. 교착이 없다는 증명은 아니고, 잠금 대기 시간 초과 · 교착은 `conflict` 409로 응답하고 서버가 다시 시도하지 않는다 (F63). ① 시술 마감: 고객 → 예약 → 방문. 고객 ID를 잠그기 전에 따로 읽고, 잠근 뒤 다시 비교해 다르면 `conflict`(그사이 고객이 연결되면 잠근 고객과 실제 고객이 달라지는 것을 막는 정합성 검사) (Keepsy #336) ② 방문 수정 · 삭제: 고객 → 방문, 삭제는 그 뒤 예약. 같은 재비교 (#337) ③ 완료 예약에 메모 추가: 고객을 잠그고 삭제 여부 확인 (F61) ④ 고객 삭제: 고객 → 그 고객의 예약 · 예측 · 발송 기록 · 방문 메모 정리 ⑤ 예약 생성: 스탭 `FOR UPDATE` → (고객이 있으면) 고객 `FOR SHARE` ⑥ 예약 수정: 스탭 `FOR UPDATE` → 예약 `FOR UPDATE` (고객은 바꾸지 않아 다시 읽지 않음) ⑦ 고객 연결: 예약 `FOR UPDATE` → 고객 `FOR SHARE` ⑧ 그 밖: 매장 행(로그인 · PIN · 설정 · 발송 한도, F14 · F7), 템플릿 행(F43), 스탭 비활성화(F34). ①②⑤⑥은 잠금을 트랜잭션의 첫 일반 조회보다 먼저 건다(REPEATABLE READ는 첫 일반 조회에서 스냅샷을 잡기 때문) | [제안] 구현: Keepsy #336 · #337 / [확정] F63 |
+| V7 이후 migration | V7 `campaign_target`(F41), V8 `consent.corrects_consent_id`(F44), V9 `campaign_message.send_after`(F48), V10 `password_reset_token` · `virtual_mail`(F14 · F49), V11 `prediction_snapshot.churn_signal_days`(F57), V12 인덱스 2개(8장), V13 `shop.industries`(켜 둔 업종을 쉼표로 이은 문자열, 기본값 5개 모두라 기존 매장은 모두 켜짐, F72), V14 `service_category`(매장별 시술 카테고리 · 기본 주기 · 숨김 시각, F84 · Keepsy #536. 매장마다 `shop`의 카테고리 기본 주기 10칸과 `industries`를 기본 5개 행으로 옮기고, 끈 업종은 숨김 시각을 채운 뒤 `shop`에서 그 칼럼들을 지운다). 개발 · 데모 DB 볼륨이 따로 있으므로(3장) `down -v`처럼 볼륨을 모두 지우는 명령은 데모 데이터도 지운다. 지울 볼륨을 확인하고 필요한 것만 지운다 (`docs/DEVELOPMENT.md` 「6」) | 구현: Keepsy main (V1~V14) |
+| 잠금 순서 | 업무별로 코드에서 확인한 잠금 획득 순서. 교착이 없다는 증명은 아니고, 잠금 대기 시간 초과 · 교착은 `conflict` 409로 응답하고 서버가 다시 시도하지 않는다 (F63). ① 시술 마감: 고객 → 예약 → 방문. 고객 ID를 잠그기 전에 따로 읽고, 잠근 뒤 다시 비교해 다르면 `conflict`(그사이 고객이 연결되면 잠근 고객과 실제 고객이 달라지는 것을 막는 정합성 검사) (Keepsy #336) ② 방문 수정 · 삭제: 고객 → 방문, 삭제는 그 뒤 예약. 같은 재비교 (#337) ③ 완료 예약에 메모 추가: 고객을 잠그고 삭제 여부 확인 (F61) ④ 고객 삭제: 고객 → 그 고객의 예약 · 예측 · 발송 기록 · 방문 메모 정리 ⑤ 예약 생성: 스탭 `FOR UPDATE` → (고객이 있으면) 고객 `FOR SHARE` ⑥ 예약 수정: 스탭 `FOR UPDATE` → 예약 `FOR UPDATE` (고객은 바꾸지 않아 다시 읽지 않음) ⑦ 고객 연결: 예약 `FOR UPDATE` → 고객 `FOR SHARE` ⑧ 그 밖: 매장 행(로그인 · PIN · 설정 · 발송 한도, F14 · F7), 템플릿 행(F43), 스탭 삭제(F34 · F83). ①②⑤⑥은 잠금을 트랜잭션의 첫 일반 조회보다 먼저 건다(REPEATABLE READ는 첫 일반 조회에서 스냅샷을 잡기 때문) | [제안] 구현: Keepsy #336 · #337 / [확정] F63 |
 | `customer.last_visit_date` | 컬럼은 있지만 갱신하지 않는다. 보관 기간(FR-CUS-12) 등 마지막 방문일은 방문 표에서 계산한다 (`RetentionExpiredQuery`). V2 컬럼 주석(「방문이 바뀔 때 갱신」)은 적용된 migration이라 고치지 않는다 | 구현: Keepsy main |
-| migration과 문서의 작은 차이 | 적용된 migration은 고치지 않으므로 여기 적는다. ① V3는 `visit_note`(F1)도 만든다. ② V5 `campaign.cancel_reason` 주석은 2값만 적었지만 실제 값은 4개다(CONTRACTS 3장, `VARCHAR(30)`). ③ 정기 휴무 요일은 따로 칼럼이 없고 그 요일의 `*_open_time` · `*_close_time`이 모두 NULL이면 휴무다(V1). ④ `customer.phone_last4`는 `RIGHT(phone, 4)` 생성 칼럼이고 인덱스가 있다(뒷자리 검색) | 구현: Keepsy `5fe21dd` |
+| migration과 문서의 작은 차이 | 적용된 migration은 고치지 않으므로 여기 적는다. ① V3는 `visit_note`(F1)도 만든다. ② V5 `campaign.cancel_reason` 주석은 2값만 적었지만 실제 값은 4개다(CONTRACTS 3장, `VARCHAR(30)`). ③ 정기 휴무 요일은 따로 칼럼이 없고 그 요일의 `*_open_time` · `*_close_time`이 모두 NULL이면 휴무다(V1). ④ `customer.phone_last4`는 `RIGHT(phone, 4)` 생성 칼럼이고 인덱스가 있다(뒷자리 검색). ⑤ 24시간 영업(F85)도 따로 칼럼이 없고 그 요일의 `*_open_time` · `*_close_time`을 모두 `00:00`으로 저장한다 | 구현: Keepsy `d973862` |
 | 고객 파기 뒤 남는 행 | 고객 행은 `DELETED`로 남고 식별 정보를 비운다(C12). 방문 · 결제 · 시술 항목 · 예측 스냅샷 · `campaign_target`은 통계용으로 남고, 그 `customer_id`는 `DELETED` 고객 행을 가리킨다. 삭제된 고객의 방문은 수정 · 삭제 API에서 404다(아래 「방문 삭제 = 마감 되돌리기」) | 구현: Keepsy `5fe21dd` (#531) |
 
-## 6. 인증·권한 구현 [확정] (구현 Keepsy `5fe21dd`)
+## 6. 인증·권한 구현 [확정] (구현 Keepsy `d973862`)
 
 **정책의 기준은 명세서 2장(기능별 공용/PIN 표)과 FR-ACC-01~10이다.** 이 절은 그 정책을 서버에서 검사하는 방식이다 (`common/security` `FeatureGuard` · `ShopSession`, FeatureGuardTest · FeatureGuardWiringTest).
 
@@ -285,9 +295,9 @@ erDiagram
 | --- | --- | --- | --- |
 | 매장 (`shopId`) | 매장 계정 로그인 | 로그아웃, 세션 만료 | FR-ACC-02 |
 | 현재 근무자 (`currentStaffId`) | 근무자 PIN 입력 | 근무자 전환, 로그아웃 | FR-ACC-10 |
-| PIN 인증 스탭·만료 시각 (`pinStaffId`, `pinExpiresAt`) | 잠긴 기능 PIN 입력 ("잠긴 기능 사용 허용" 스탭만). [연장]하면 만료만 다시 잡음 | 인증 · [연장]한 때부터 10분, [잠금], 로그아웃 | FR-ACC-08, C23, F82 |
+| PIN 인증 스탭·만료 시각 (`pinStaffId`, `pinExpiresAt`) | 잠긴 기능 PIN 입력 ("잠긴 기능 사용 허용" 스탭만). [연장]하면 만료만 다시 잡음 | 인증 · [연장]한 때부터 10분, [잠금], 다른 스탭으로 근무자 전환(F88), 로그아웃 | FR-ACC-08, C23, F82 · F88 |
 
-현재 근무자와 PIN 인증 스탭은 다를 수 있다 (예: 원장이 와서 PIN 입력, D6).
+현재 근무자와 PIN 인증 스탭은 다를 수 있다 (예: 원장이 와서 PIN 입력, D6). 근무자를 다른 스탭으로 바꾸면 PIN 인증은 풀리고, 같은 스탭이 근무자 PIN을 다시 넣으면 그대로 둔다 (F88, `SessionController.switchWorker`).
 
 ### 검사 순서
 
@@ -413,9 +423,9 @@ erDiagram
 | CONTRACTS 4장에 없는 API: 취향 태그 목록, CSV 일괄 등록 진행 상태 | FR-CUS-04·13, NFR-01 | #42, #52 | 정함 F3 · F4 |
 | 캘린더 기간 조회에 페이징(CONTRACTS 1장)을 적용할지 | FR-RSV-02 | #58 | 정함 F13 |
 
-### 알려진 한계와 미구현 (최종, F75 · F79 · F80)
+### 알려진 한계와 미구현 (최종, F75 · F79 · F80 · F87)
 
-Keepsy main `5fe21dd`(#531) 기준, 2026-11-30 최종 대조. 그 전 대조 기록(이전 기준 `dcef99c`): 앞의 네 「수용한 한계」 행과 모의 측정값 행은 2026-11-26 최종 점검(`e9c3823`)에서 정리했고 Audit v3에서 코드로 다시 대조만 했다(재현 · 측정은 다시 하지 않음). 「미충족」 행은 F75 범위 확정 때 명세서 FR · NFR 전체를 코드와 대조해 찾은 것이다. Audit v3에서 고친 것(업종 계약 F72, 가입 입력 항목 F73, 인사이트 → 캠페인 연결, 상단바 알림 버튼 제거)은 이 표에 넣지 않는다. 그 검증 범위는 Keepsy #434 · #436 · #438과 docs#94 · #95의 「검증」에 있다. 2026-11-27 Keepsy main `e0f2701`에서 다시 대조해 구현 · 검증이 들어간 미충족 3행(FR-SCH-02 사전 보강 #446, FR-SET-06 동의서 보관 기간 #447, NFR-06 방문 정정 · 고객 목록 · 상단 고객 검색 접근 로그 #453)을 뺐다. 2026-11-27 Keepsy main `630cd28`에서 고객 기본 정보 수정(#470 · #475)을 다시 대조해 그 행을 뺐다. 2026-11-30 Keepsy main `5fe21dd`에서 명세서 FR · NFR 전체를 다시 대조해 구현 · 검증이 들어간 미충족 3행을 뺐다: 결제 · 방문 정정 화면(#502), 고객별 연결 기록(#483 · #502), 관리자 화면 언어 전환(한 · 영, F79). F80으로 범위를 조정한 FR-CUS-14 설정 화면과 FR-CUS-01 유입 경로 자동 채움은 명세서 7장 「부분 범위 조정」에 있다. 이 대조 시점의 미충족 행은 없다. 대조 · 검증 기록은 [docs/reviews/final-release-audit-2026-11-30.md](./reviews/final-release-audit-2026-11-30.md).
+Keepsy main `d973862`(#569) 기준, 2026-12-01 최종 대조. 2026-11-30 최종 대조(Keepsy main `5fe21dd`, #531) 뒤 F81~F88로 바뀐 부분을 코드와 다시 대조하고, 수용한 한계 6행(시술 카테고리 · 설정 탭 · 일간 보기 · 인사이트)을 더했다. F87로 범위를 조정한 시술 카테고리 추가 · 이름 수정 · 삭제 화면은 명세서 7장 「부분 범위 조정」에 있다. 2026-11-30 대조의 그 전 대조 기록(이전 기준 `dcef99c`): 앞의 네 「수용한 한계」 행과 모의 측정값 행은 2026-11-26 최종 점검(`e9c3823`)에서 정리했고 Audit v3에서 코드로 다시 대조만 했다(재현 · 측정은 다시 하지 않음). 「미충족」 행은 F75 범위 확정 때 명세서 FR · NFR 전체를 코드와 대조해 찾은 것이다. Audit v3에서 고친 것(업종 계약 F72, 가입 입력 항목 F73, 인사이트 → 캠페인 연결, 상단바 알림 버튼 제거)은 이 표에 넣지 않는다. 그 검증 범위는 Keepsy #434 · #436 · #438과 docs#94 · #95의 「검증」에 있다. 2026-11-27 Keepsy main `e0f2701`에서 다시 대조해 구현 · 검증이 들어간 미충족 3행(FR-SCH-02 사전 보강 #446, FR-SET-06 동의서 보관 기간 #447, NFR-06 방문 정정 · 고객 목록 · 상단 고객 검색 접근 로그 #453)을 뺐다. 2026-11-27 Keepsy main `630cd28`에서 고객 기본 정보 수정(#470 · #475)을 다시 대조해 그 행을 뺐다. 2026-11-30 Keepsy main `5fe21dd`에서 명세서 FR · NFR 전체를 다시 대조해 구현 · 검증이 들어간 미충족 3행을 뺐다: 결제 · 방문 정정 화면(#502), 고객별 연결 기록(#483 · #502), 관리자 화면 언어 전환(한 · 영, F79). F80으로 범위를 조정한 FR-CUS-14 설정 화면과 FR-CUS-01 유입 경로 자동 채움은 명세서 7장 「부분 범위 조정」에 있다. 이 대조 시점의 미충족 행은 없다. 대조 · 검증 기록은 [docs/reviews/final-release-audit-2026-11-30.md](./reviews/final-release-audit-2026-11-30.md).
 
 상태 구분: **구현 완료**(이 표에 없음) · **미충족**(확정 요구사항을 아직 채우지 못함. 요구사항은 줄이지 않고, 구현 · 검증이 main에 들어간 뒤에만 이 표에서 뺀다) · **범위 제외 · 향후 확장**(명세서 7장 부록. 미충족으로 세지 않아 이 표에 없음) · **수용한 한계**(팀이 알고 받아들인 것) · **향후 개선**(재현하지 않은 잠재 문제나 구조 개선 후보. 확인된 결함이 아님) · **부분 검증** · **모의 측정값**.
 
@@ -426,6 +436,12 @@ Keepsy main `5fe21dd`(#531) 기준, 2026-11-30 최종 대조. 그 전 대조 기
 | 메뉴 · 카테고리 주기 변경의 일괄 재계산과 같은 고객의 시술 마감 · 방문 수정이 겹칠 때 | `PredictionAppService.recalculateForMenu` · `recalculateForCategoryDefault` | 수용한 한계 | REPEATABLE READ 스냅샷 때문에 생길 수 있는 잠재적 정합성 문제(예측 갱신 유실, 평가 전 스냅샷 중복). 동시성 재현 테스트는 하지 않았다. 메뉴를 먼저 읽어 스냅샷이 잡히므로 고객 잠금만 더해서는 해결되지 않는다 |
 | 완료 예약의 추가 결제 · 방문 메모에 서버 멱등성 없음 | F69 | 수용한 한계 | 프론트 연속 제출 가드의 범위와 바꾸는 조건은 F69 |
 | 세션 쿠키 `Secure`(NFR-02) · HTTPS(NFR-05) · 매일 백업(NFR-10)이 없다 | 명세서 6장 「제약」, A14, F75 | 수용한 한계 (로컬 시연) | 배포 없이 `127.0.0.1` http로 시연하는 범위에서는 갖추지 않는다. 실제 운영으로 바꿀 때는 반드시 갖춘다 |
+| 설정 화면에 이미 있을 때 상단 기능 검색으로 다른 탭의 구역(예: `#st-staff`)을 고르면 주소의 `#`만 바뀌고 탭은 그대로다 | `frontend/src/features/settings/SettingsPage.tsx` (Next의 `pushState`는 `hashchange`를 내지 않음, 2026-12-01 확인) | 수용한 한계 (P2) | 다른 화면에서 들어오면 그 탭이 열린다. 고치려면 경로 변경을 구독해 해시를 다시 읽는다 |
+| 시술 카테고리 코드는 요청에서 형식만 검사한다 (`NAIL` 등 기본 5개 또는 `C` + 숫자) | `ServiceCategoryController.CODE`와 캠페인 · 고객 목록 · 인사이트 · 취향 태그의 같은 정규식 (CONTRACTS 3장) | 수용한 한계 | 같은 매장이 API를 직접 부르면 매장에 없는 `C{n}`을 캠페인 카테고리 · 취향 태그에 저장할 수 있다. 다른 매장에는 영향이 없고, 화면은 실제 카테고리만 고르게 한다. 고치려면 저장하는 API에서 매장 카테고리 존재를 검사한다 |
+| 매장 카테고리를 동시에 둘 만들면 같은 `C{n}` 코드가 나와 고유 제약에 걸릴 수 있다 | `ServiceCategoryService.create` (`uk_service_category_shop_code`) | 수용한 한계 | 원장 한 명이 만들고 지금은 화면도 없어(F87) 드물다. 문제가 되면 매장 행을 잠그고 코드를 만든다 |
+| 삭제한 스탭이 같은 주의 다른 날에 완료 예약만 있으면 일간 보기에 그 스탭의 빈 열이 보일 수 있다 | 예약 관리 일간 보기 (Keepsy #567에서 취소 · 노쇼만 남은 경우는 고침) | 수용한 한계 (P3) | 예약 데이터에는 영향이 없다. 고치려면 열을 그날 예약이 있는 스탭으로만 만든다 |
+| 인사이트에서 [관리 종료]를 아주 빠르게 연달아 누르면 마지막 페이지가 빈 채로 끝날 수 있다 | 재방문 관리 서버 페이징 (`size=5`, Keepsy #557) | 수용한 한계 (P3) | 다른 페이지로 옮기면 다시 채워진다 |
+| 로그아웃하지 않고 앱 안에서 다른 매장으로 로그인하면 앞 매장의 카테고리 이름 캐시가 남을 수 있다 | `frontend/src/lib/categories.ts` | 수용한 한계 | 드문 경로다. 로그아웃하거나 새로고침하면 사라진다. 고치려면 로그인할 때 캐시를 비운다 |
 | 결제 수정 · 취소의 동시 요청: 결제 행을 잠그지 않고 `@Version`도 없다 | `VisitAppService.updatePayment` · `cancelPayment`, `PaymentRepository.findByIdAndShopId` (2026-11-30 코드 대조, 재현 안 함) | 향후 개선 | 같은 결제에 수정과 취소가 동시에 오면 나중 커밋이 취소를 덮어쓸 수 있고, 방문 삭제와 겹치면 외래 키 오류(500)가 날 수 있다. 한 노트북 시연에서는 생기기 어렵다. 단순히 비관적 잠금을 더하면 방문 삭제(고객 → 방문 → 결제)와 잠금 순서가 엇갈릴 수 있어, 잠금 순서를 정한 뒤 비관적 잠금이나 `@Version` 중에 고른다 (F69와 같은 계열) |
 | 방문 삭제의 `PAYMENT_EDIT` 검사와 삭제 사이 경쟁 | `VisitEditController` 삭제: `hasActivePayments` 검사가 `deleteVisit` 트랜잭션보다 먼저 돈다 (2026-11-30 코드 대조) | 향후 개선 | 동시 요청 없이는 `PAYMENT_EDIT`를 우회할 수 없다(검사와 취소가 같은 결제 집합). 검사와 삭제 사이에 결제가 추가될 때만 생긴다. 고치려면 검사를 잠근 뒤로 옮긴다 |
 | JDBC 포트 어댑터 5개가 다른 도메인 테이블을 직접 조회 · 잠금한다 | `docs/DEVELOPMENT.md` 「4」 「도메인 연동」 | 향후 개선 (구조) | 읽기와 행 잠금만 하고 다른 도메인 데이터는 바꾸지 않는다. 다른 도메인의 공개 조회 Service로 바꿀 수 있다 |

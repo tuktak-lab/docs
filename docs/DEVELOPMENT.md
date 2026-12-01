@@ -119,9 +119,9 @@
 - 다른 도메인의 엔티티·Repository를 import하지 않는다.
 - 다른 도메인의 값이 내 로직에 필요하면, 값을 쓰는 쪽 도메인의 `port` 패키지에 인터페이스를 둔다 (예: `visit.port.VisitReferences`, `reservation.port.ReservationReferences`, `customer.port.CustomerDeletionReferences`). 이름과 메서드는 "내가 무엇이 필요한가"로 짓고, 반환 타입은 상대 도메인의 타입이 아니라 내 도메인의 record다.
 - Adapter는 상대 도메인이 공개한 Service와 그 응답 DTO를 호출해 내 record로 바꾸는 것이 원칙이다. 목록용으로 여러 ID를 한 번에 조회하는 메서드를 둔다 (N+1 방지).
-- **제한적 구현 예외** (2026-11-30 기준, 코드는 그대로 둠): 아래 Adapter 5개는 참조 값 조회와 업무상 행 잠금을 위해 다른 도메인 테이블을 JDBC로 직접 읽는다. SQL은 조회뿐이고(일부 `SELECT … FOR UPDATE`) 다른 도메인의 데이터를 바꾸지 않는다. 다른 도메인의 상태 변경은 아래 원칙대로 공개 Service로 하고, 다른 도메인의 엔티티 · Repository는 import하지 않는다. 개발 비용과 쿼리 효율 때문에 둔 것이며, 나중에 상대 도메인의 공개 조회 Service로 바꿀 수 있다 (`docs/ARCHITECTURE.md` 「9」 「향후 개선」).
+- **제한적 구현 예외** (2026-11-30 기준, 2026-12-01 `d973862`에서 다시 확인. 코드는 그대로 둠): 아래 Adapter 5개는 참조 값 조회와 업무상 행 잠금을 위해 다른 도메인 테이블을 JDBC로 직접 읽는다. SQL은 조회뿐이고(일부 `SELECT … FOR UPDATE`) 다른 도메인의 데이터를 바꾸지 않는다. 다른 도메인의 상태 변경은 아래 원칙대로 공개 Service로 하고, 다른 도메인의 엔티티 · Repository는 import하지 않는다. 개발 비용과 쿼리 효율 때문에 둔 것이며, 나중에 상대 도메인의 공개 조회 Service로 바꿀 수 있다 (`docs/ARCHITECTURE.md` 「9」 「향후 개선」).
   - `account.port.JdbcStaffReservations`: 스탭의 남은 예약 (예약 · 고객 조회)
-  - `prediction.port.JdbcPredictionVisits`: 예측 계산용 방문 · 시술 · 매장 주기 (방문 · 예약 · 매장 · 고객 조회)
+  - `prediction.port.JdbcPredictionVisits`: 예측 계산용 방문 · 시술 · 카테고리 기본 주기 (방문 · 예약 · 매장 · 시술 카테고리(`service_category`, V14) · 고객 조회)
   - `reservation.port.JdbcReservationReferences`: 시술 메뉴 · 영업시간 · 스탭 휴무 · 휴무일 (조회, 스탭 행 잠금)
   - `settings.port.JdbcDayOffReferences`: 스탭 상태와 휴무일에 밀리는 예약 (조회)
   - `visit.port.VisitReferencesAdapter`: 시술 메뉴 · 스탭 · 고객 상태 (조회, 고객 행 잠금). 예약 되돌리기 · 사진 삭제 · 예측 재계산은 그 도메인의 공개 Service를 부른다
@@ -155,7 +155,7 @@
 ### 이름 [제안]
 
 - Java: 클래스 `PascalCase`, 메서드·필드 `camelCase`, 상수 `UPPER_SNAKE`, 패키지 소문자. React 컴포넌트 파일 `PascalCase.tsx`, 그 밖의 TypeScript 모듈 `camelCase.ts`.
-- Entity 이름은 명세서 5장 엔티티 이름을 PascalCase로 바꾼다: `Shop`, `Staff`, `DayOff`, `Customer`, `CustomerPrediction`, `Consent`, `PreferenceTag`, `ConsultNote`, `ServiceMenu`, `Reservation`, `ReservationService`, `Payment`, `Visit`, `VisitService`, `VisitNote`, `MessageTemplate`, `Campaign`, `CampaignMessage`, `PredictionSnapshot`, `SearchMissLog`, `PasswordResetToken`, `VirtualMail`. `photo` · `access_log` · `campaign_target`은 엔티티 없이 JDBC로 다룬다 (최종 구현 `5fe21dd` 기준).
+- Entity 이름은 명세서 5장 엔티티 이름을 PascalCase로 바꾼다: `Shop`, `Staff`, `DayOff`, `Customer`, `CustomerPrediction`, `Consent`, `PreferenceTag`, `ConsultNote`, `ServiceMenu`, `ServiceCategory`, `Reservation`, `ReservationService`, `Payment`, `Visit`, `VisitService`, `VisitNote`, `MessageTemplate`, `Campaign`, `CampaignMessage`, `PredictionSnapshot`, `SearchMissLog`, `PasswordResetToken`, `VirtualMail`. `photo` · `access_log` · `campaign_target`은 엔티티 없이 JDBC로 다룬다 (최종 구현 `d973862` 기준. `ServiceCategory`는 명세서 5장 `service_category`, Keepsy #536).
   - `ReservationService`·`VisitService` Entity는 Spring의 `…Service` 클래스와 헷갈린다. Entity는 이 이름을 쓰고, 해당 업무 Service는 `ReservationAppService`처럼 다른 접미사를 쓰거나 패키지로 구분하는 것을 권장한다.
 - 서비스 용어는 doc-editor 「용어」 표를 따른다: 스탭(`Staff`), 현재 근무자(`currentStaff`), 잠긴 기능(기능 키, `docs/CONTRACTS.md` 「3」).
 - 시간 값에는 단위를 붙인다: `attributionDays`, `pinTimeoutMinutes`.
@@ -215,19 +215,19 @@ IntelliJ에서 새 프로젝트를 Spring Boot(Spring Initializr)로 만든다. 
 | 데모 DB 띄우기 (3308) | `docker compose --profile demo up -d --wait mysql-demo` (저장소 루트에서) | 확인됨 (2026-11-25, Keepsy #380) |
 | 백엔드 실행 | `./gradlew bootRun` (`backend/`에서, `127.0.0.1:8080`) | 확인됨 (2026-11-23, Git Bash. 127.0.0.1 바인딩은 Keepsy #355) |
 | 백엔드를 데모 DB로 실행 | `MYSQL_PORT=3308 MYSQL_DATABASE=keepsy_demo MYSQL_USER=keepsy_demo MYSQL_PASSWORD=keepsy-demo ./gradlew bootRun` (`backend/`에서, 로컬 시연 컨테이너용 임시 값) | 확인됨 (2026-11-25 Keepsy #380, 2026-11-26 최종 점검에서 다시 실행) |
-| 백엔드 테스트 · 빌드 | `./gradlew test` · `./gradlew build` (`backend/`에서). 테스트 DB(3307)가 떠 있어야 하고 개발 DB는 쓰지 않는다. `seed` 태그 테스트는 빠진다 | 확인됨 (2026-11-26 최종 점검에서 `./gradlew clean build`, 테스트 660개 통과. CI `backend` job에서도 통과). 최종: 2026-11-30 `./gradlew clean build` 테스트 696개 통과(Spotless 포함, #531 브랜치 `a473d83` = main `5fe21dd`) |
+| 백엔드 테스트 · 빌드 | `./gradlew test` · `./gradlew build` (`backend/`에서). 테스트 DB(3307)가 떠 있어야 하고 개발 DB는 쓰지 않는다. `seed` 태그 테스트는 빠진다 | 확인됨 (2026-11-26 최종 점검에서 `./gradlew clean build`, 테스트 660개 통과. CI `backend` job에서도 통과). 2026-11-30 `./gradlew clean build` 테스트 696개 통과(Spotless 포함, #531 브랜치 `a473d83` = main `5fe21dd`). 최종: 2026-12-01 main `d973862`에서 `./gradlew clean build` 테스트 714개 통과, 실패 0(Spotless 포함) |
 | 백엔드 포매팅 | `./gradlew spotlessApply` (`backend/`에서, 커밋 전). 검사(`spotlessCheck`)는 `./gradlew build`에 포함 | 확인됨 (2026-11-23, Git Bash, Keepsy #150) |
-| 프론트 개발 서버 · 빌드 | `npm run dev` · `npm run build` (`frontend/`에서, Node 24) | 확인됨 (2026-11-24, Keepsy #119. `dev`는 `127.0.0.1:3000`에서 열리고 `/api/**`를 8080으로 넘김, `build`는 `out/`에 정적 파일을 만듦. 2026-11-26 깨끗한 checkout에서 `build` 다시 통과. 최종: 2026-11-30 `build` 통과, 정적 페이지 29개) |
-| 프론트 린트 | `npm run lint` (`frontend/`에서) | 통과 (2026-11-26, 깨끗한 checkout에서 오류 0, 경고만). 최종: 2026-11-30 오류 0, 소스 경고 20(`<img>` 사용 등. 로컬에 남은 `dist/` 경고는 아래 「로컬 산출물 문제」) |
-| 프론트 단위 테스트 | `npm test` (`frontend/`에서, `node --test`로 `src/**/*.test.ts`) | 확인됨 (2026-11-26, 143개 통과). 최종: 2026-11-30 201개 통과 |
-| 프론트 타입 검사 | `npm run typecheck` (`frontend/`에서). `build` 또는 `dev`를 한 번 돌린 뒤에 실행한다 | 확인됨 (2026-11-26, `build` 뒤 통과. 새로 받은 checkout에서 먼저 돌리면 생성 파일 `next-env.d.ts`가 없어 이미지 모듈 오류로 실패). 최종: 2026-11-30 `build` 뒤 통과 |
+| 프론트 개발 서버 · 빌드 | `npm run dev` · `npm run build` (`frontend/`에서, Node 24) | 확인됨 (2026-11-24, Keepsy #119. `dev`는 `127.0.0.1:3000`에서 열리고 `/api/**`를 8080으로 넘김, `build`는 `out/`에 정적 파일을 만듦. 2026-11-26 깨끗한 checkout에서 `build` 다시 통과. 2026-11-30 `build` 통과, 정적 페이지 29개. 최종: 2026-12-01 `d973862`에서 `npm ci` 뒤 `build` 통과, 정적 페이지 29개) |
+| 프론트 린트 | `npm run lint` (`frontend/`에서) | 통과 (2026-11-26, 깨끗한 checkout에서 오류 0, 경고만). 2026-11-30 오류 0, 소스 경고 20(`<img>` 사용 등. 로컬에 남은 `dist/` 경고는 아래 「로컬 산출물 문제」). 최종: 2026-12-01 `d973862` 오류 0, 경고 20(모두 `@next/next/no-img-element`) |
+| 프론트 단위 테스트 | `npm test` (`frontend/`에서, `node --test`로 `src/**/*.test.ts`) | 확인됨 (2026-11-26, 143개 통과). 2026-11-30 201개 통과. 최종: 2026-12-01 `d973862` 212개 통과 |
+| 프론트 타입 검사 | `npm run typecheck` (`frontend/`에서). `build` 또는 `dev`를 한 번 돌린 뒤에 실행한다 | 확인됨 (2026-11-26, `build` 뒤 통과. 새로 받은 checkout에서 먼저 돌리면 생성 파일 `next-env.d.ts`가 없어 이미지 모듈 오류로 실패). 2026-11-30 `build` 뒤 통과. 최종: 2026-12-01 `d973862` `build` 뒤 통과 |
 | 시드 데이터 적재 (C17) | 데모 DB를 띄운 뒤 `backend/`에서 `./gradlew seedDemo -Pseed.scale=perf -Pseed.until=<시연일>`. 규모 `small` · `demo` · `perf`(기본 `demo`), 기준일 `-Pseed.until`(기본 오늘), 고정 난수 `-Pseed.random=…`(기본 20261211), 다시 만들기 `-Pseed.recreate=true`(데모 매장 행만 지움). DB 이름이 `_demo`로 끝나지 않으면 거부 | 확인됨 (2026-11-25, Keepsy #380. perf 규모 약 12분 25초) |
 | 팀 공유 덤프 복원 (테스트용, `seed.until=2026-12-11`) | 아래 「팀 공유 덤프 복원」 | 확인됨 (2026-11-26, Windows 11 · PowerShell, Keepsy #426) |
 | 리허설용 DB에 시드 적재 | 아래 「리허설용 DB」 | 확인 전 |
 
 로컬에서 여는 순서: ① 개발 DB 띄우기 → ② 백엔드 실행(8080) → ③ 프론트 개발 서버 실행(3000) → 브라우저에서 `http://127.0.0.1:3000`. 시연은 ①을 데모 DB로, ②를 「백엔드를 데모 DB로 실행」으로 바꾼다.
 
-**발표용 데모 DB (시연 노트북)**: 발표용 `keepsy_demo`는 시연 노트북에서 perf · `seed.random=20261211` · `seed.until=2026-12-10`(발표일) 시드로 만들었다. 12/10 확정 예약 21건 · 취소 1건이다. 다시 만들거나 덮어쓰지 않는다. 데이터를 바꾸는 확인은 같은 컨테이너의 복사 DB에서 한다. 2026-11-30 최종 검증은 원본을 `mysqldump --single-transaction`으로 `keepsy_verify_demo`에 복사하고, 사진 경로를 따로 둔 백엔드로 Flyway 검증 · 화면 · API를 확인한 뒤 복사 DB를 지웠다. 검증 전후 원본의 행 수는 같았다. 아래 팀 공유 덤프는 팀원 로컬 테스트용이다.
+**발표용 데모 DB (시연 노트북)**: 발표용 `keepsy_demo`는 시연 노트북에서 perf · `seed.random=20261211` · `seed.until=2026-12-10`(발표일) 시드로 만들었다. 12/10 확정 예약 21건 · 취소 1건이다. 다시 만들거나 덮어쓰지 않는다. 데이터를 바꾸는 확인은 같은 컨테이너의 복사 DB에서 한다. 2026-11-30 최종 검증은 원본을 `mysqldump --single-transaction`으로 `keepsy_verify_demo`에 복사하고, 사진 경로를 따로 둔 백엔드로 Flyway 검증 · 화면 · API를 확인한 뒤 복사 DB를 지웠다. 검증 전후 원본의 행 수는 같았다. 2026-12-01에는 원본을 덤프로 백업한 뒤 V14(`service_category`)를 적용했다. 행 수와 집계는 그대로이고 `flyway_schema_history`가 1행, `service_category`가 5행(데모 매장의 기본 카테고리) 늘었다. 12/2 발표용 `keepsy_midterm_demo`는 V13 백업에서 복원한 DB이고 백엔드를 띄울 때 V14가 자동으로 적용된다. 아래 팀 공유 덤프는 팀원 로컬 테스트용이다.
 
 **팀 공유 덤프 복원 (확인됨 2026-11-26, Keepsy #426)**: 팀이 공유한 덤프(`keepsy-demo-team.sql`, perf · `seed.random=20261211` · `seed.until=2026-12-11`)를 데모 DB에 복원한다. 시드를 다시 만들지 않으므로 `seedDemo`를 `keepsy_demo`에 실행하지 않는다.
 
@@ -255,7 +255,7 @@ docker exec keepsy-mysql-demo rm /tmp/keepsy-demo-team.sql
 | campaign | 73 | photo | 0 |
 
 - `flyway_schema_history`는 12행, 모두 `success=1`, 마지막 version 12. `version`은 문자열이라 `MAX(version)` 대신 `installed_rank`로 정렬해 본다.
-- 덤프는 V12 기준이다. 최신 백엔드(V13 이후)를 이 DB로 실행하면 Flyway가 그 뒤 migration을 적용한다. V13(`shop.industries`) 뒤에는 `flyway_schema_history`가 13행이고, 데모 매장의 `industries`는 5개 모두다 (F72). 덤프 복사본(별도 DB)에서 확인했다 (2026-11-27). 위 건수 표는 V12 복원 직후 값이다.
+- 덤프는 V12 기준이다. 최신 백엔드(V13 이후)를 이 DB로 실행하면 Flyway가 그 뒤 migration을 적용한다. V13(`shop.industries`) 뒤에는 `flyway_schema_history`가 13행이고, 데모 매장의 `industries`는 5개 모두다 (F72). 덤프 복사본(별도 DB)에서 확인했다 (2026-11-27). V14부터는 `shop.industries`와 카테고리 기본 주기 칼럼이 없어지고 `service_category`로 옮겨진다 (`docs/ARCHITECTURE.md` 「5」 「V7 이후 migration」). 위 건수 표는 V12 복원 직후 값이다.
 - photo 0은 정상이다. 시드 생성기는 사진 행을 만들지 않는다(`PHOTO`는 동의 항목 이름으로만 나온다).
 - `access_log`는 덤프에 39행이 들어 있고, 백엔드로 화면 · API를 쓰면 늘어난다. 처음 상태가 필요하면 백엔드를 멈추고 `keepsy_demo`만 지운 뒤(`DROP DATABASE` → `CREATE DATABASE … utf8mb4_0900_ai_ci` → `GRANT ALL ON keepsy_demo.* TO 'keepsy_demo'@'%'`) 다시 복원한다. 볼륨을 지우는 `docker compose down -v`는 쓰지 않는다.
 
@@ -308,7 +308,8 @@ YAML 형식까지 보려면 `yaml` 패키지가 필요하다. CI(`.github/workfl
 | 단위 테스트 우선 대상 | 예측 계산(FR-PRD-01, 방문 1·2·3회 이상, 주기 계산 제외, 종료 신호), 상태 분류(FR-PRD-04), 우선순위(FR-PRD-09), 귀속과 승계(FR-ANL-03, FR-VIS-04), 예약 가능 시간(FR-RSV-04), 광고 문구·바이트 계산(FR-CMP-04·05), 야간 제한(FR-CMP-07), 기능별 공용/PIN 검사(명세서 2장) | [확정] 구현 (NextVisitCalculatorTest · PredictionStatusClassifierTest · ManagementPriorityTest · AttributionTest · AvailableTimesTest · MessageComposerTest · NightSendPolicyTest · FeatureGuardTest) |
 | 백엔드 테스트 도구 | JUnit 5 + Spring Boot Test. DB가 필요한 테스트는 실제 MySQL 8로 돌린다. 내장 DB는 쓰지 않는다 (그래빗과 같음). 로컬은 개발 DB와 나눈 테스트 전용 DB(compose `mysql-test`, 3307)를 쓰고, `TestDatabaseGuard`가 DB 이름(`_test`)과 접속을 먼저 확인하며 사진 경로를 테스트 값으로 고정한다. 시드 생성(`seed` 태그)은 기본 `test`에서 빠진다 (Keepsy #355 · #380) | [확정] 구현 |
 | 프론트 검증 | `npm run lint` · `npm test`(화면 계산 규칙 단위 테스트, `node --test`) · `npm run build`(타입 검사·정적 빌드 포함). `npm run typecheck`는 따로 돌릴 수 있다(6장 순서 주의). 화면 흐름 E2E 자동화는 없다 (`docs/ARCHITECTURE.md` 「9」) | [확정] 구현 |
-| CI (개발 저장소) | `.github/workflows/ci.yml`: PR과 `main` push마다 `backend` job은 MySQL 8.4 서비스 컨테이너로 `./gradlew build`(테스트 · Spotless 포함), `frontend` job은 `npm ci` · `npm run lint` · `npm test` · `npm run build` | [확정] 구현 (main `5fe21dd` 성공) |
+| CI (개발 저장소) | `.github/workflows/ci.yml`: PR과 `main` push마다 `backend` job은 MySQL 8.4 서비스 컨테이너로 `./gradlew build`(테스트 · Spotless 포함), `frontend` job은 `npm ci` · `npm run lint` · `npm test` · `npm run build` | [확정] 구현 (main `d973862` 성공, 이전 `5fe21dd`) |
 | 최종 검증 (2026-11-30) | 기준 Keepsy `5fe21dd`. 직접 실행한 빌드 · 테스트는 6장 표, 실제 브라우저 · API 수동 검증과 미검증 항목은 [docs/reviews/final-release-audit-2026-11-30.md](./reviews/final-release-audit-2026-11-30.md) | 기록 |
+| 최종 재검증 (2026-12-01) | 기준 Keepsy `d973862`. V14 이관 전후 대조, 발표용 DB 적용 · 중간발표 리허설, 권한 · 최근 변경 검증과 미검증 항목은 [docs/reviews/final-release-audit-2026-12-01.md](./reviews/final-release-audit-2026-12-01.md) | 기록 |
 
 법 관련 기능(동의, 광고 표기, 재확인, 파기, 접근 기록)의 테스트는 팀이 정한 규칙(D 묶음)대로 동작하는지 확인하는 것이다. 상업 운영이 아니라 법 조문 원문 대조는 하지 않는다 (결정체크리스트 「법 조문 확인 범위」).
