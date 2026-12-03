@@ -166,7 +166,7 @@ frontend/
 - 소개 화면 · 로그인 전 화면도 같은 언어 선택(`LocaleSelect`)을 쓴다 (Keepsy #525).
 - 언어는 브라우저별 `localStorage`(`keepsy.locale`)에 저장하고 기본은 한국어다. 정적 빌드의 HTML은 한국어이므로 `LocaleRoot`가 hydration 뒤 저장된 언어를 적용하고 앱을 한 번 다시 마운트한다. 언어를 바꾸면 새로고침한다.
 - 날짜 · 숫자 서식은 `'ko-KR'`을 직접 쓰지 않고 `intlLocale()`을 쓴다. 금액은 `formatWon`.
-- 서버 오류 문구는 화면이 오류 `code`로 번역한다(`messages/en.ts`의 오류 안내). 서버 `message` · 칸별 사유(`details`)는 한국어 그대로다 (F74 ③).
+- 서버 오류 문구는 화면이 오류 `code`로 번역한다(`messages/en.ts`의 오류 안내). 서버는 `message` · 칸별 사유(`details`)를 한국어로 준다 (F74 ③). 한국어가 아닌 화면은 칸별 사유도 `invalid` 안내 문구로 바꿔 보이고(사유가 없는 `details`는 그대로), 캠페인 발송 실패 사유 7개(`failureReason`)는 화면 언어로 바꾼다. 서버 응답 · 계약은 그대로다 (`src/lib/i18n.ts` `errorDetails`, `src/lib/campaignResult.ts`, Keepsy #570 · #682).
 - 매장이 입력한 값(시술 메뉴명 · 고객명 등)과 캠페인 · 자동 안내 문자는 번역하지 않는다(고객 문자는 한국어만, F79). 기능 검색 키워드 사전(`public/search-keywords.json`)은 한 파일에 한국어 · 영어 키워드를 함께 둔다.
 
 **공통 UI 동작** (요구사항 상세의 구현 방식):
