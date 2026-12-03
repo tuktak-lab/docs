@@ -28,7 +28,7 @@
 | 세션 쿠키는 HttpOnly·SameSite(lax), CSRF 보호. Secure는 로컬 http 시연이라 끄고, 실제 운영 때 켠다 (수용한 한계, ARCHITECTURE 9장) | NFR-02 |
 | 날짜 계산·야간 제한은 Asia/Seoul 기준 | NFR-12 |
 
-## 2. 오류 응답 [확정] (2026-11-30, 구현 `5fe21dd`의 `ErrorCode` · `GlobalExceptionHandler` · `SecurityConfig`와 대조)
+## 2. 오류 응답 [확정] (2026-11-30, 구현 `5fe21dd`의 `ErrorCode` · `GlobalExceptionHandler` · `SecurityConfig`와 대조. 2026-12-03 `b1a3d90`과 다시 대조)
 
 모양은 하나로 통일한다. `code`는 소문자 snake이고 화면은 `code`로 분기한다. `message`는 사용자에게 보여줄 한국어 문장이다. `details`는 필요할 때만 넣는다 (예: 스탭 삭제를 막는 예약 목록).
 
@@ -52,22 +52,22 @@
 | 대상이 없거나 다른 매장 것 | `not_found` | 404 | NFR-03 |
 | 입력 오류 (필수 칸, 휴대폰 형식, 길이, 파일 형식·크기, 2,000바이트 초과 메시지) | `invalid` | 400 | NFR-08, FR-CUS-08, FR-CMP-05 |
 | CSRF 토큰 없음·틀림 | `csrf_invalid` | 403 | NFR-02 |
-| 중복 (매장 안의 고객 휴대폰·스탭 PIN, 전역의 가입 이메일) | `duplicate` | 409 | FR-CUS-01, FR-ACC-01·03, F11 |
+| 중복 (매장 안의 고객 휴대폰·스탭 PIN·사용 중인 카테고리 이름·같은 날 같은 대상의 휴무일, 전역의 가입 이메일) | `duplicate` | 409 | FR-CUS-01, FR-ACC-01·03, F11 |
 | 예약 시간 겹침, 영업시간 밖, 매장·스탭 휴무 | `reservation_conflict` | 409 | FR-RSV-04, FR-SET-07 |
 | 동의가 필요한 입력 (사진 동의 없는 사진, 건강 정보 동의 없는 건강 주의사항) | `consent_required` | 409 | FR-CUS-05·08 |
 | 캠페인 검토 체크 없음 | `review_required` | 409 | FR-CMP-06 |
 | 야간 발송 차단 | `night_send_blocked` | 409 | FR-CMP-07 |
 | 일 발송 한도 초과 | `daily_limit_exceeded` | 409 | FR-CMP-12 |
-| 그 밖의 상태 충돌 (시작 전 노쇼, 취소·노쇼 예약에 결제, 같은 캠페인 재발송, 남은 예약이 있는 스탭 삭제, 다른 요청과 DB 잠금이 겹쳐 대기 시간 초과·교착. 잠금이 겹친 경우 message는 "다른 작업과 겹쳤습니다. 잠시 후 다시 시도해 주세요"이고 서버는 다시 시도하지 않는다) | `conflict` | 409 | FR-RSV-03, FR-PAY-01, FR-CMP-08, FR-ACC-04, F63 |
+| 그 밖의 상태 충돌 (시작 전 노쇼, 취소·노쇼 예약에 결제, 같은 캠페인 재발송, 남은 예약이 있는 스탭 삭제, 그날 확정 예약이 있는 휴무일 등록, 메뉴가 있는 카테고리의 삭제, 다른 요청과 DB 잠금이 겹쳐 대기 시간 초과·교착. 잠금이 겹친 경우 message는 "다른 작업과 겹쳤습니다. 잠시 후 다시 시도해 주세요"이고 서버는 다시 시도하지 않는다) | `conflict` | 409 | FR-RSV-03, FR-PAY-01, FR-CMP-08, FR-ACC-04, F63 |
 | 그 밖의 서버 오류 | `internal_error` | 500 | — |
 
-- Spring Security의 인증·인가 실패도 같은 모양으로 응답한다. 처리하는 곳은 나뉜다: 애플리케이션 예외는 전역 예외 처리(`@RestControllerAdvice`), 인증 실패는 `AuthenticationEntryPoint`, 인가 실패는 `AccessDeniedHandler`(CSRF 실패는 `csrf_invalid`). 모두 `SecurityConfig`의 예외 처리 설정에 있다.
+- Spring Security의 인증·인가 실패도 같은 모양으로 응답한다. 처리하는 곳은 나뉜다: 애플리케이션 예외는 전역 예외 처리(`@RestControllerAdvice`), 인증 실패는 `AuthenticationEntryPoint`, 인가 실패는 `AccessDeniedHandler`(CSRF 실패는 `csrf_invalid` 403, 그 밖의 인가 실패는 `unauthorized` 401). 모두 `SecurityConfig`의 예외 처리 설정에 있다.
 - 입력 오류와 권한 오류가 한 요청에 같이 있으면 어느 쪽이 먼저 나와도 된다.
 - 로그인하지 않은 요청은 `unauthorized` 401이다. 단 CSRF 토큰 없이 보낸 변경 요청은 CSRF 검사가 먼저 `csrf_invalid` 403으로 막는다(화면은 한 번만 다시 보냄, ARCHITECTURE 4장).
-- 프레임워크 표준 오류(지원하지 않는 메서드 405, 미디어 형식 415 등)는 그 상태 코드에 code `invalid`로 응답한다.
+- 프레임워크 표준 오류(지원하지 않는 메서드 405, 미디어 형식 415 등)는 그 상태 코드로 응답한다. code는 404면 `not_found`, 5xx면 `internal_error`, 그 밖에는 `invalid`다.
 - `network_error`(서버에 닿지 못함) · `invalid_response`(응답을 읽을 수 없음)는 화면(`src/lib/api.ts`)만 쓰는 code이고 서버는 보내지 않는다.
 
-## 3. 공통 형식과 값 [확정] (2026-11-30, 구현 `5fe21dd`의 enum · `FeatureKey` · `PageResponse`와 대조)
+## 3. 공통 형식과 값 [확정] (2026-11-30, 구현 `5fe21dd`의 enum · `FeatureKey` · `PageResponse`와 대조. 2026-12-03 `b1a3d90`과 enum · 기능 키 다시 대조)
 
 ### 형식
 
@@ -116,6 +116,7 @@
 | 캠페인 취소 사유 | `USER_CANCELED`(사용자 취소) `DAILY_LIMIT_EXCEEDED`(예약 발송 시각에 일 발송 한도 초과) `SHOP_INFO_MISSING`(예약 발송 시각에 광고 표기용 매장 전화번호 · 수신 거부 번호 없음) `NIGHT_TIME`(야간 시간대라서 취소됨: 동의 재확인 안내 캠페인의 예약 발송 처리 시각이 야간) | 결정 F7 · F56 · F67 |
 | 캠페인 제외 사유 | `UNSUBSCRIBED`(수신 거부) `NO_CONSENT`(미동의·직접 철회) `RESEND_LIMIT`(재발송 제한 기간 안). 고객당 하나, 이 순서로 우선 | 확정 (2026-11-23, FR-CMP-02) |
 | 캠페인 상태 | `DRAFT`(작성 중) `SCHEDULED`(예약 발송 대기) `SENDING`(발송 중) `SENT`(발송 완료) `CANCELED`(취소). 상태 전이는 `docs/ARCHITECTURE.md` 「7」 | 결정 F7 |
+| 기능 접근 값 | `PUBLIC` `PIN` `OWNER_PIN` (`GET /api/session`의 `features` 값, 기본값 · 고정 값의 표기) | 제안 (FR-ACC-05) |
 
 ### 기능 키 (공용/PIN 설정 단위)
 
@@ -131,7 +132,7 @@
 | `CONSENT` | 동의 받기·철회 | 공용 | 고정 |
 | `CONTACT_FULL` | 고객 연락처 전체 보기 | PIN | 가능 |
 | `CUSTOMER_EDIT` | 고객 기본 정보 수정·동의 정정, 상담 메모 수정·삭제, 방문 수정·삭제 | PIN | 가능 |
-| `SALES_ANALYTICS` | 매출·성과 분석 조회 | PIN | 가능 |
+| `SALES_ANALYTICS` | 매출·성과 분석 조회 | 원장 PIN | 고정 |
 | `PAYMENT_EDIT` | 결제 수정·취소 | PIN | 가능 |
 | `CAMPAIGN_VIEW` | 캠페인 목록·결과 조회 | PIN | 가능 |
 | `CAMPAIGN_SEND` | 캠페인 작성·검토 체크·발송, 가상 휴대폰 | PIN | 가능 |
@@ -139,7 +140,7 @@
 
 기본값·토글 열은 명세서 2장을 옮긴 것이다. 다르면 명세서가 맞다. 키 이름에 역할 이름(OWNER/STAFF처럼 폐기된 역할 구조, A3)을 단독으로 쓰지 않는다.
 
-## 4. API 경로와 엔드포인트 [확정] (2026-11-30, 구현 `5fe21dd`의 컨트롤러 매핑 · 기능 키 전수 대조. 2026-12-01 `d973862`과 컨트롤러 매핑 다시 전수 대조)
+## 4. API 경로와 엔드포인트 [확정] (2026-11-30, 구현 `5fe21dd`의 컨트롤러 매핑 · 기능 키 전수 대조. 2026-12-01 `d973862`과 컨트롤러 매핑 다시 전수 대조. 2026-12-03 `b1a3d90`과 컨트롤러 매핑 다시 전수 대조)
 
 ### 경로 규칙
 
@@ -252,6 +253,8 @@
 | `GET /api/campaigns/{campaignId}/revenue` | 연결 매출 | `SALES_ANALYTICS` | FR-ANL-02 |
 | `GET /api/analytics/campaigns?period=` | 기간 안에 발송한 광고 캠페인별 퍼널 · 연결 매출과 전체 합계 (F65) | `SALES_ANALYTICS` | FR-ANL-01·02 |
 | `GET /api/analytics/summary?period=` | 매출, 방문 수, 신규 고객 수, 주기 내 재방문율 | `SALES_ANALYTICS` | FR-ANL-05·06 |
+| `GET /api/analytics/staff?period=` | 직원별 성과: 스탭별 매출 · 공동 시술 · 시술 · 방문 · 고객 수, 60일 재방문과 직전 기간 값 (F96 · F97) | `SALES_ANALYTICS` | FR-ANL-10·11 |
+| `GET /api/analytics/staff/{staffId}/joint-payments?period=` | 한 스탭이 참여한 공동 시술 결제 목록 (F96) | `SALES_ANALYTICS` | FR-ANL-10 |
 | `GET /api/analytics/prediction-accuracy?period=` | 적중률, 평균 오차 | `SALES_ANALYTICS` | FR-ANL-07 |
 | `GET /api/dashboard/today` | 오늘 예약, 마감 안 된 예약, 이번 주 요일별 건수 | `DASHBOARD_SEARCH` | FR-DSH-01·03·05 |
 | `GET /api/dashboard/care-targets` | 오늘 관리할 고객 상위 10행 (관리 종료 `CLOSED` 행은 빼고 고름, F55) | `INSIGHT` | FR-DSH-02 |
@@ -285,7 +288,7 @@
 4. 계약을 바꾼 커밋 메시지에는 바꾼 절을 적는다 (예: `CONTRACTS 2: add pin_locked`).
 5. 개발 저장소를 만들 때 이 문서를 그쪽으로 옮길지 정한다 [검토 필요]. 옮기면 그 뒤로는 개발 저장소가 기준이고, 여기에는 링크만 남긴다. 같은 계약을 두 곳에서 관리하지 않는다.
 
-## 6. 요청 · 응답 필드 [확정] (2026-11-30, 구현 `5fe21dd`과 영역별 주요 API 대조. 2026-12-01 `d973862`에서 바뀐 API 다시 대조)
+## 6. 요청 · 응답 필드 [확정] (2026-11-30, 구현 `5fe21dd`과 영역별 주요 API 대조. 2026-12-01 `d973862`에서 바뀐 API 다시 대조. 2026-12-03 `b1a3d90`과 전 영역(ACC · CUS · RSV · VIS · PAY · PRD · CMP · ANL · DSH · SCH · SET) 다시 대조)
 
 4절 엔드포인트의 요청 · 응답 필드다. 바꿀 때는 5절 절차를 따른다. 형식(camelCase, 날짜 · 시각, 페이지)과 오류 모양은 2 · 3절을 따른다.
 
@@ -333,8 +336,9 @@
 | `shopId` | number | 매장 ID |
 | `shopName` | string | 매장 이름 |
 | `currentStaff` | object \| null | 현재 근무자 `{ "id", "name" }`. 없으면 null (화면 상단 표시, FR-ACC-10) |
-| `pinStaff` | object \| null | PIN 인증 스탭 `{ "id", "name" }`. 인증이 없거나 만료되면 null (FR-ACC-08) |
+| `pinStaff` | object \| null | PIN 인증 스탭 `{ "id", "name", "owner" }`. `owner`는 원장 스탭이면 true이고, 화면이 원장 PIN 잠금 영역을 열지 정하는 데 쓴다. 인증이 없거나 만료되면 null (FR-ACC-08, F95, Keepsy #572) |
 | `pinExpiresAt` | string \| null | PIN 인증 만료 시각. `pinStaff`가 null이면 null |
+| (참고) | | 삭제한 스탭이 세션의 근무자 · PIN 인증 스탭으로 남아 있어도 이 응답은 `currentStaff` · `pinStaff`를 그대로 준다. 막는 것은 권한 검사다(다음 요청부터 `worker_required` · `pin_required`, F34) |
 | `features` | object | 기능 키(3절) → `PUBLIC` · `PIN` · `OWNER_PIN`. 13개 키가 모두 들어간다. 고정 항목도 같은 값으로 들어간다 |
 
 **`DELETE /api/session`** 로그아웃 (FR-ACC-02 · 10). 매장 세션. 성공하면 `204`이고 세션이 사라져 근무자 · PIN 인증도 함께 해제된다.
@@ -454,7 +458,7 @@
 | `lockedFeatureAllowed` | boolean | 아니요 | "잠긴 기능 사용 허용". 기본 false (FR-ACC-03) |
 | `regularDaysOff` | string[] | 아니요 | 정기 휴무 요일(3절 「요일」), 중복 없이. 기본 빈 배열 (FR-SET-07) |
 
-- 규칙을 어기면 `invalid` 400이고 `details`에 칸별 사유
+- 규칙을 어기면 `invalid` 400이다. 형식 위반은 `details`에 칸별 사유가 들어가고, `regularDaysOff`에 같은 요일이 겹치면 `details` 없이 `message`만 준다
 
 **`PATCH /api/staff/{staffId}`** 스탭 수정 (FR-ACC-03, FR-SET-07). `OWNER_PIN`. 보낸 칸만 바꾼다. PIN은 `PUT /api/staff/{staffId}/pin`으로 바꾼다.
 
@@ -493,7 +497,7 @@
 | --- | --- | --- | --- |
 | `features` | object | 예 | 기능 키(3절) → `PUBLIC` 또는 `PIN`. **보낸 키만 바꾼다** (F38). `GET /api/session`의 `features`를 고쳐 통째로 보내도 된다 |
 
-- 고정 키(`DASHBOARD_SEARCH` · `CONSENT` · `OWNER_PIN`)는 3절의 고정 값과 같으면 그대로 두고, 다르면 `invalid` 400 (E8, F38)
+- 고정 키(`DASHBOARD_SEARCH` · `CONSENT` · `SALES_ANALYTICS` · `OWNER_PIN`)는 3절의 고정 값과 같으면 그대로 두고, 다르면 `invalid` 400 (E8, F38)
 - 모르는 키, 토글 가능한 키에 `PUBLIC` · `PIN` 외의 값(`OWNER_PIN` 포함), 빈 `features`면 `invalid` 400
 
 ### 고객 (CUS)
@@ -508,7 +512,7 @@
 | `consentMethod` | string | 예 | `TABLET` · `PAPER` · `VERBAL`. 등록 때 받은 동의 모두에 쓴다 (`IMPORT`는 CSV 전용) |
 | `gender` | string | 예 | `FEMALE` · `MALE`. 없거나 `OTHER`면 `invalid` 400 (F90). 예약 화면 · 마감 카드의 빠른 등록도 보낸다 |
 | `birthDate` | string | 아니오 | 생년월일 `YYYYMMDD` 8자리. 실제 있는 날짜, 1900-01-01 ~ 오늘. 빈 문자열은 없음. 틀리면 `invalid` 400 `field: "birthDate"` (F91) |
-| `birthYear` | number | 아니오 | 1900 ~ 올해. `birthDate`가 있으면 무시하고 그 연도를 저장한다. 연도만 있는 기존 고객을 유지할 때만 쓴다 (F91) |
+| `birthYear` | number | 아니오 | 1900 ~ 올해. `birthDate`가 있으면 그 연도를 저장하고 이 값은 쓰지 않는다. 다만 1900 미만이거나 올해보다 크면 `birthDate`가 있어도 `invalid` 400이다. 연도만 있는 기존 고객을 유지할 때만 쓴다 (F91) |
 | `preferredLanguage` | string | 아니오 | 3절 「선호 언어」. 화면은 보내지 않는다 (FR-I18N-01 범위 제외, F76). 보내면 지금처럼 저장한다 |
 | `acquisitionChannel` | string | 아니오 | 3절 「유입 경로」 |
 
@@ -597,7 +601,7 @@
 | `predictions` 항목 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `category` | string | 3절 「시술 카테고리」 |
-| `status` | string \| null | 오늘(Asia/Seoul) 기준 3절 「예측 상태」. 다음 예약(오늘 이후 확정 예약, 아직 완료되지 않은 오늘 예약 포함)에 이 카테고리 시술이 있으면 관리 대상이 아니라 null (FR-PRD-04) |
+| `status` | string \| null | 오늘(Asia/Seoul) 기준 3절 「예측 상태」. 다음 예약(오늘 이후 확정 예약, 아직 완료되지 않은 오늘 예약 포함)에 이 카테고리 시술이 있으면 관리 대상이 아니라 null이다. 단 예측 없음은 다음 예약이 있어도 `NO_PREDICTION`이다 (FR-PRD-04) |
 | `lastServiceDate` | string \| null | 이 카테고리 마지막 시술일 (주기 계산 제외 방문은 뺌). 예측 없음이면 null |
 | `startDate` · `endDate` | string \| null | 예측 기간 (방문 리듬 타임라인의 예측 기간, FR-CUS-03). 예측 없음이면 null. 종료 신호면 둘 다 종료 신호 방문일 |
 | `averageIntervalDays` | number \| null | 평균 간격(최근 5개 간격 평균). `defaultCycleBased`가 true면 시술 기본 주기 최대값. 예측 없음이면 null |
@@ -765,7 +769,7 @@
 | `agreed` | boolean | 동의면 true, 철회면 false |
 | `recordedAt` | string | 일시 |
 | `staff` | object \| null | 처리 스탭 `{ "id", "name" }`. 가상 휴대폰 [수신거부]처럼 스탭 없이 들어온 철회면 null |
-| `method` | string \| null | 3절 「동의 방법」. 스탭 없이 들어온 철회면 null |
+| `method` | string \| null | 3절 「동의 방법」. 스탭 없이 들어온 철회 행과, 그 행을 고친 정정 행(바로 앞에 같은 동의 상태의 행이 없을 때)은 null일 수 있다 |
 | `withdrawalPath` | string \| null | 3절 「철회 경로」. 철회 행에만 있고 동의 행은 null |
 | `correctsConsentId` | number \| null | 정정 행이면 고친 이력 행 ID, 아니면 null (결정 F44). 정정 행의 `recordedAt`은 처리 시각이 아니라 효력 일시다 |
 
@@ -802,7 +806,7 @@
 
 **`POST /api/visits/{visitId}/photos`** 시술 사진 업로드 (FR-CUS-08, C4). `CUSTOMER_WRITE`. `multipart/form-data`의 칸 `file`에 사진 한 장을 보낸다. 성공하면 `201`과 `{ "id": number }`(사진 ID). 마감 카드에서는 마감 저장 응답의 방문 ID로 사진마다 부른다 (F9).
 
-- 형식은 파일 앞 바이트로 판단해 JPG · PNG만 받는다. 파일 이름 · `Content-Type`은 보지 않는다 (NFR-08). 그 밖의 형식 · 빈 파일 · 10MB 초과 · 그 방문의 11번째 사진은 `invalid` 400이고 `details`에 `field: "file"`
+- 형식은 파일 앞 바이트로 판단해 JPG · PNG만 받는다. 파일 이름 · `Content-Type`은 보지 않는다 (NFR-08). 그 밖의 형식 · 빈 파일 · 그 방문의 11번째 사진은 `invalid` 400이고 `details`에 `field: "file"`. 10MB 초과나 `file` 칸이 없는 요청도 `invalid` 400이지만 `details`가 없다
 - 그 방문 고객의 사진 동의(`PHOTO`) 최신 행이 동의가 아니면 `consent_required` 409
 - 고객 없음으로 마감한 방문이면 `conflict` 409 (FR-PAY-04, E3)
 - 다른 매장 · 없는 방문, 삭제된 고객의 방문이면 `not_found` 404
@@ -818,6 +822,7 @@
 
 - 성공하면 `200`이고 본문은 파일 그대로다. `Content-Type`은 파일 앞 바이트로 정한다 (`image/jpeg` · `image/png` · `image/gif`, 그 밖에는 `application/octet-stream`)
 - 서명이 틀리거나 만료됐거나, 세션 매장과 서명 매장이 다르거나, 다른 매장 · 없는 사진이거나, 저장소에 파일이 없으면 모두 `not_found` 404다. 어느 쪽인지 알려 주지 않는다. 만료된 사진은 화면이 그 사진을 보여 주는 API를 다시 불러 새 URL을 받는다
+- `expires` · `signature`가 없거나 `expires`가 숫자가 아니면 `invalid` 400이다 (서명 검사 이전)
 - 로그인하지 않았으면 `unauthorized` 401
 
 **`GET /api/customers/{customerId}/messages`** 수신 이력 · 캠페인 연결 기록 (FR-CUS-03, FR-ANL-04). `CAMPAIGN_VIEW`. 고객 상세 화면이 공용이어도 이 영역은 "캠페인 목록·결과 조회" 설정을 따른다 (명세서 2장). 다른 매장 · 삭제된 고객이면 `not_found` 404. 그 고객이 **받은** 메시지(발송 성공 `SENT`)만, 종류(광고 · 수신 거부 처리 안내 · 동의 재확인 안내)와 상관없이 받은 시각 최신순으로 준다. 대기 · 실패 · 대조군 행은 넣지 않는다 (결정 F37). 결제 금액은 `GET /api/customers/{customerId}/payments`다.
@@ -843,7 +848,7 @@
 - 쿼리 값이 규칙에 맞지 않으면 `invalid` 400
 - 조회는 그 고객의 개인정보 조회로 접근 로그에 남긴다 (NFR-06)
 
-**`GET /api/customers/{customerId}/payments`** 결제 금액 이력 (FR-ANL-04). `SALES_ANALYTICS`. 고객 상세 화면이 공용이어도 이 영역은 "매출·성과 분석 조회" 설정을 따른다 (명세서 2장). 다른 매장 · 삭제된 고객이면 `not_found` 404. 정렬은 결제 시각 최신순. 취소된 결제도 이력으로 남아 있으므로 빼지 않고 `canceled`로 표시한다 (명세서 5장 payment, F8).
+**`GET /api/customers/{customerId}/payments`** 결제 금액 이력 (FR-ANL-04). `SALES_ANALYTICS`. 고객 상세 화면이 공용이어도 이 영역은 "매출·성과 분석 조회" 설정을 따르고, 이 키는 원장 PIN으로 고정이라 원장 PIN 인증이 없으면 `owner_pin_required` 403이다 (F95, 명세서 2장, Keepsy #572). 다른 매장 · 삭제된 고객이면 `not_found` 404. 정렬은 결제 시각 최신순. 취소된 결제도 이력으로 남아 있으므로 빼지 않고 `canceled`로 표시한다 (명세서 5장 payment, F8).
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
@@ -953,7 +958,7 @@
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `from` · `to` | string | 예 | 날짜(3절, Asia/Seoul). `to`를 포함하고 `from` ≤ `to`, 최대 7일. 주간은 월요일부터 7일(F10), 일간은 `from` = `to` |
+| `from` · `to` | string | 예 | 날짜(3절, Asia/Seoul). `to`를 포함하고 `from` ≤ `to`, 최대 7일. 주간은 일요일부터 7일(F98, F10 변경, Keepsy #575), 일간은 `from` = `to` |
 
 | 응답 필드 | 타입 | 설명 |
 | --- | --- | --- |
@@ -991,11 +996,11 @@
 | --- | --- | --- | --- |
 | `customerId` | number \| null | 아니요 | null이면 고객 없는 예약 (E3). 다른 매장 · 삭제된 고객이면 `not_found` 404 |
 | `staffId` | number | 예 | 담당 스탭. 다른 매장 스탭 `not_found` 404, 삭제한 스탭 `invalid` 400 |
-| `startAt` | string | 예 | 시작 시각(3절 시각 형식). 30분 단위 |
+| `startAt` | string | 예 | 시작 시각(3절 시각 형식). 30분 단위. 30분 단위가 아니면 예약 가능 시각 목록에 없어 `reservation_conflict` 409 |
 | `minutes` | number | 아니요 | 소요 시간, 30분 단위. 빼면 예정 시술 메뉴 소요 시간 합계 |
 | `channel` | string | 아니요 | 예약 경로(3절). 빼면 `STORE` |
 | `consultFirst` | boolean | 아니요 | [상담 후 진행] (A13). 빼면 false |
-| `memo` | string \| null | 아니요 | 1,000자 이하. 고객 없는 예약에 보내면 `invalid` 400 (E3) |
+| `memo` | string \| null | 아니요 | 1,000자 이하. 고객 없는 예약에 공백이 아닌 값을 보내면 `invalid` 400이고, 비었거나 공백만이면 무시한다 (E3) |
 | `serviceMenuIds` | number[] | 예 | 예정 시술 메뉴, 1개 이상 (A13). 다른 매장 메뉴면 `not_found` 404 |
 
 | 응답 필드 | 타입 | 설명 |
@@ -1028,6 +1033,7 @@
 | `memo` | string \| null | 메모. 고객 없는 예약이면 null (E3) |
 | `staff` | object | 담당 스탭 `{ "id": number, "name": string }`. 삭제한 스탭도 그대로 보여준다 |
 | `services` | object[] | 예정 시술 `{ "serviceMenuId": number, "name": string, "price": number }`, 등록 순. `price`는 지금 메뉴 가격(원) |
+| `actualServices` | object[] | 실제 받은 시술 `{ "serviceMenuId": number, "name": string, "price": number \| null, "staff": { "id": number, "name": string } }`, 기록 순. 이 예약으로 기록된 시술만 나오고 같은 방문에 합쳐진 다른 예약의 시술은 그 예약의 상세에서 본다. 완료(`COMPLETED`)된 예약만 값이 있고 그 밖의 상태는 빈 배열이다. `name`은 지금 메뉴 이름, `price`는 마감 때 남긴 메뉴 가격(원)이라 결제 금액과 다를 수 있고, 가격을 남기기 전에 마감한 시술은 `null`이다 (F94, Keepsy #641) |
 | `customer` | object \| null | `{ "id": number, "name": string \| null, "serviceCaution": string \| null, "healthCaution": string \| null }`. 주의사항은 상단 표시용이다 (FR-CUS-05). `healthCaution`은 건강 정보 동의 고객만 값이 있다 (D7). 삭제된 고객이면 `name`이 null (C12). 연락처는 넣지 않는다 (고객 상세에서 본다, NFR-04) |
 | `visitId` | number \| null | 완료된 예약의 방문 ID |
 
@@ -1058,7 +1064,7 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `serviceMenuIds` | number[] | 아니요 | 확인한 실제 시술, 1개 이상. 빼면 예정 시술 그대로. [상담 후 진행] 예약은 보내야 하고, 빼면 `invalid` 400 (A13) |
+| `serviceMenuIds` | number[] | 아니요 | 확인한 실제 시술, 1개 이상. 빼면 예정 시술 그대로. [상담 후 진행] 예약은 보내야 하고, 빼면 `invalid` 400 (A13, 이미 확인한 예약은 구현 차이가 있다: 마감 카드 `servicesConfirmRequired`) |
 
 | 응답 필드 | 타입 | 설명 |
 | --- | --- | --- |
@@ -1073,6 +1079,7 @@
 | --- | --- | --- | --- |
 | `services` | object[] | 예 | 방문의 실제 시술 전체 `{ "serviceMenuId": number, "staffId": number, "cycleExcluded"?: boolean }`, 1개 이상. 이 목록으로 바꾼다. 다른 매장 메뉴 · 스탭이면 `not_found` 404. 고객 없음으로 마감한 방문에 `cycleExcluded: true`면 `invalid` 400 (E3) |
 
+- 마감 · 완료 · 방문 수정으로 더하는 시술은 그때의 메뉴 가격을 시술마다 남긴다 (F94). 방문 수정에서 남는 시술은 가격을 바꾸지 않고, 가격이 없던(`null`) 시술도 채우지 않는다/
 - 같은 메뉴의 기존 시술은 그 행을 남기고 담당 스탭 · 주기 계산 제외만 바꾼다(귀속 발송 F15 유지). 목록에서 빠진 메뉴의 시술은 지우고, 새 메뉴는 그 방문에 연결된 가장 이른 예약의 시술로 더한다 (F25)
 - "앞으로 ○○ 메뉴를 모두 주기 계산에서 제외할까요?" 안내(FR-VIS-05)는 응답에 넣지 않는다. 화면이 `GET /api/service-menus`의 `predictionAttribute`가 `NORMAL`인 메뉴에 체크하는 순간 띄우고, [예]면 `PATCH /api/service-menus/{menuId}`(`OWNER_PIN`)로 바꾼다
 - CSV로 가져온 방문이면 `conflict` 409 (F25), 다른 매장 · 없는 방문 · 삭제(파기)된 고객의 방문이면 `not_found` 404 (Keepsy #531)
@@ -1092,7 +1099,7 @@
 | --- | --- | --- |
 | `reservationId` | number | 예약 ID |
 | `status` | string | `CONFIRMED` 또는 `COMPLETED`. `COMPLETED`면 실제 시술은 읽기 전용이고 결제 · 사진 · 메모만 더한다 (E4) |
-| `servicesConfirmRequired` | boolean | 확정 상태의 [상담 후 진행] 예약이면 true. 저장할 때 `services`를 보내야 한다 (A13) |
+| `servicesConfirmRequired` | boolean | 확정 상태의 [상담 후 진행] 예약이면 true. 저장할 때 `services`를 보내야 한다 (A13). 구현 차이: 실제 값은 확정이고 [상담 후 진행]이면서 실제 시술을 확인한 적이 없는 예약일 때만 true다. 한 번 확인해 저장한 예약은 방문 삭제(마감 되돌리기)로 다시 확정이 돼도 false이고 `services`를 빼도 `invalid`가 아니다 (`Reservation.complete` · `reopen`, `ClosingCardQuery`). 계약을 구현에 맞춰 바꾸지 않고 차이로 적으며, 알려진 한계는 `docs/ARCHITECTURE.md` 9장에서 다룬다 |
 | `visitId` | number \| null | 완료된 예약의 방문 ID. 사진은 이 ID로 올린다 (F9) |
 | `customer` | object \| null | `{ "id": number, "name": string \| null }`. null이면 확정 상태에선 고객 연결(`PUT /api/reservations/{reservationId}/customer`) 또는 `noCustomer` 마감이 먼저 필요하고, 완료 상태에선 고객 없음으로 마감한 방문이다 (E3). 연락처는 넣지 않는다 (NFR-04) |
 | `services` | object[] | 실제 시술 `{ "serviceMenuId": number, "name": string, "category": string, "price": number, "predictionAttribute": string, "staff": { "id": number, "name": string }, "cycleExcluded": boolean }`. 확정 예약이면 예정 시술을 예약 담당 스탭 · `cycleExcluded: false`로 채우고, 완료 예약이면 이 예약으로 기록된 방문의 실제 시술이다 (A13). `price`는 지금 메뉴 가격(원), `predictionAttribute`는 3절 「메뉴 예측 속성」(`NORMAL` 메뉴에 주기 계산 제외를 체크하면 FR-VIS-05 안내를 띄운다) |
@@ -1112,7 +1119,7 @@
 | `amount` | number | 예 | 원 단위 정수, 0 이상 |
 | `method` | string | 예 | 결제 수단(3절) |
 | `memo` | string \| null | 아니요 | 방문 메모, 1,000자 이하 (F1). 고객 없음 마감 · 고객 없는 방문이면 `invalid` 400 (E3). 완료된 예약인데 방문의 고객이 삭제됐으면 `invalid` 400 (F61) |
-| `noCustomer` | boolean | 아니요 | 고객 없는 예약을 "고객 없음"으로 마감 (E3). 이때 `cycleExcluded`와 `memo`는 받지 않는다. 고객이 있는 예약에 true면 `invalid` 400 |
+| `noCustomer` | boolean | 아니요 | 고객 없는 예약을 "고객 없음"으로 마감 (E3). 이때 `cycleExcluded`와 `memo`는 받지 않는다. 확정 예약에 고객이 있는데 true면 `invalid` 400이고, 완료된 예약에서는 무시한다 |
 
 | 응답 필드 | 타입 | 설명 |
 | --- | --- | --- |
@@ -1138,7 +1145,7 @@
 
 ### 예측 · 인사이트 (PRD)
 
-**`GET /api/insights?status=&category=`** 인사이트 목록 (FR-PRD-04 · 05 · 06 · 09). `INSIGHT`. 한 행 = 고객 × 시술 카테고리 (E7). 우선순위 순(FR-PRD-09: 경과 비율 높은 순 → 수신 동의 먼저 → 최근 6개월 결제 합계 높은 순, 같으면 고객 · 카테고리 순)으로 페이지를 나눈다.
+**`GET /api/insights?status=&category=`** 인사이트 목록 (FR-PRD-04 · 05 · 06 · 09). `INSIGHT`. 한 행 = 고객 × 시술 카테고리 (E7). 우선순위 순(FR-PRD-09: 경과 비율 높은 순 → 수신 동의 먼저 → 최근 6개월 결제 합계 높은 순(취소된 결제는 뺀 오늘의 6개월 전 같은 날부터의 합), 같으면 고객 · 카테고리 순)으로 페이지를 나눈다.
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
@@ -1174,7 +1181,7 @@
 - 표시할 때마다(같은 값을 다시 보내도) 처리 시각을 지금으로, 처리 기준 방문일을 그 카테고리의 지금 마지막 시술일(주기 계산 제외 방문은 뺌)로 새로 쓴다. 지우면 셋 다 비운다
 - 자동 해제: 방문이 생기거나 바뀌어 예측을 다시 계산한 뒤 마지막 시술일이 처리 기준 방문일보다 늦어지면 표시를 지운다. 예측만 다시 계산 · 같은 날 방문 · 과거 방문 등록 · 주기 계산 제외 방문 · 다른 카테고리 방문으로는 지우지 않는다 (F2)
 - 연락함 · 보류는 중복 연락을 막는 표시이고, 관리 종료는 인사이트 · 오늘 관리할 고객에서 그 행을 숨긴다. 캠페인 대상 고르기 · 발송에는 영향이 없다 (F55)
-- 예측 없는 카테고리(행 없음 또는 마지막 시술일 없음) · 다른 매장 · 삭제된 고객이면 `not_found` 404. `mark` 값이 틀리면 `invalid` 400
+- 처리 표시를 걸 때는 예측 없는 카테고리(행 없음 또는 마지막 시술일 없음), 지울 때(`mark` null)는 그 카테고리 행이 없을 때, 그리고 다른 매장 · 삭제된 고객이면 `not_found` 404. `mark` 값이 틀리면 `invalid` 400
 - 개인정보 수정이 아니라 접근 로그는 남기지 않는다
 
 ### 캠페인 · 발송 · 가상 휴대폰 (CMP)
@@ -1199,12 +1206,13 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `name` | string | 예 | 1~100자 |
+| `name` | string | 예 | 1~100자, 공백만이면 `invalid` 400 |
 | `body` | string | 예 | 치환 전 본문. 1,000자 이하(코드포인트 하나가 1자라 한글 · 영문 · 이모지 모두 1자, 줄바꿈 1자, F93). SMS/LMS 구분 · 발송 불가는 미리보기에서 바이트로 본다(FR-CMP-05). 광고 표기는 넣지 않아도 된다 (발송할 때 붙음, FR-CMP-04) |
 | `purpose` | string | 예 | 3절 「템플릿 용도」. 메시지 종류는 이 값으로 정해진다 |
 
 - 변수는 `{` `}`로 감싼 이름이다. 쓸 수 있는 변수: 모든 용도 `{고객명}` `{매장명}`, `CONSENT_RECONFIRM`이 아닌 용도 `{최근시술}` `{경과일}`, `CONSENT_RECONFIRM`만 `{동의일}` `{야간광고동의}` (C10). 그 밖의 변수가 있으면 `invalid` 400이고 `details`에 `field: "body"`
-- 다른 매장 · 없는 템플릿이면 `not_found` 404
+- `body`가 공백만이거나 1,000자를 넘어도 `invalid` 400이고 `details`에 `field: "body"`
+- 다른 매장 · 없는 템플릿이면 `not_found` 404. 수정은 본문 검사(`invalid`)를 먼저 하고 그다음 템플릿을 찾는다
 - 작성 중(`DRAFT`) · 예약 발송 대기(`SCHEDULED`) 캠페인이 쓰는 템플릿은 수정할 수 없다: `conflict` 409. 검토한 문구와 캠페인의 메시지 종류가 바뀌지 않게 한다 (결정 F43). 발송 중 · 발송 완료 · 취소 캠페인만 쓰면 수정할 수 있다
 
 **`DELETE /api/message-templates/{templateId}`** 템플릿 삭제 (FR-CMP-03). `CAMPAIGN_SEND`. 본문 없음, 성공하면 `204`. 기본 템플릿도 지울 수 있다.
@@ -1248,14 +1256,14 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `name` | string | 예 | 1~100자 |
+| `name` | string | 예 | 1~100자. 앞뒤 공백을 지우고 저장한다 (공백만이면 `invalid` 400) |
 | `templateId` | number | 예 | 세션 매장 템플릿. 다른 매장 · 없는 템플릿이면 `not_found` 404 |
 | `controlPercent` | number | 아니오 | 대조군 비율 %, 기본 0. 0~50 (FR-CMP-18). 안내 캠페인은 0만 된다 (F41) |
 
 - 대상 칸(`category` · `customerIds` · `visitCountMin` · `visitCountMax` · `predictionStatus` · `lastServiceFrom` · `lastServiceTo`)은 `POST /api/campaigns/targets`와 같은 규칙이다. `kind`는 받지 않고 템플릿 용도로 정한다
 - 만들 때 대상을 다시 고르고(미리 계산 뒤 바뀐 동의 · 발송 기록을 반영) `campaign_target`에 저장한다. 제외 후 대상이 0명이면 `invalid` 400
 - 대조군: 제외 후 대상 수 × `controlPercent` ÷ 100을 내림한 인원을 무작위로 고른다. 예: 100명 · 10%면 대조군 10명, 발송 대상 90명. 대조군은 발송하지 않고, 발송을 시작할 때 대조군 행으로 기록된다 (F7)
-- 규칙을 어기면 `invalid` 400이고 `details`에 칸별 사유가 들어간다
+- 칸 형식 위반과 안내 캠페인의 `controlPercent`는 `invalid` 400이고 `details`에 칸별 사유가 들어간다. 대상 조건 위반(카테고리 없음 · 방문일 · 시술일 범위 거꾸로 · 제외 후 0명 등)은 `details` 없이 `message`만 담긴 `invalid` 400이다
 
 **`GET /api/campaigns`** 캠페인 목록 (FR-CMP-10). `CAMPAIGN_VIEW`. 최근 만든 순(ID 내림차순).
 
@@ -1300,7 +1308,7 @@
 | `phone` | string \| null | 마스킹한 수신 번호 `010-****-1234` (NFR-04). 삭제된 고객이면 null (C12) |
 | `controlGroup` | boolean | 대조군 여부 (FR-CMP-18) |
 | `sendStatus` | string \| null | 3절 「발송 상태」. 대조군 행이면 null |
-| `failureReason` | string \| null | 실패 사유 (FR-CMP-10) |
+| `failureReason` | string \| null | 실패 사유 (FR-CMP-10). 발송 시점에 빠진 고객은 `삭제된 고객` · `마케팅 동의 철회` · `재발송 제한` · `야간 광고 동의 없음` · `발송 불가`(이 순서로 우선), 가상 발송기가 정하는 값은 `번호 형식 오류` · `가상 발송 실패` |
 | `resultAt` | string \| null | 발송 결과 시각 |
 | `messageId` | number \| null | 발송 기록 ID (귀속 발송 ID, F15). 대조군 행이면 null |
 | `reservations` | object[] | 이 발송이 귀속된 예약 `{ "id": number, "startAt": string, "status": string }`, 시작 시각 순 (FR-ANL-04). 규칙은 `GET /api/customers/{customerId}/messages`의 `reservations`와 같다. 발송 성공한 광고 메시지가 아니면(대조군 · 실패 · 대기) 빈 배열 |
@@ -1353,9 +1361,11 @@
 | `skippedCount` | number | 발송 시점에 빠져 실패(`FAILED`)로 기록한 고객 수 (F51) |
 
 - 발송 시작은 `작성 중`(`DRAFT`) · `예약 발송 대기`(`SCHEDULED`)에서 `발송 중`(`SENDING`)으로 바꾸는 조건부 UPDATE 한 문장이다. 바뀐 행이 없으면(이미 발송 중 · 발송 완료 · 취소, 또는 동시에 들어온 두 번째 요청) `conflict` 409이고 아무것도 만들지 않는다 (F7). 발송 기록에도 (캠페인, 고객) 고유 제약이 있다
+- 검사는 이 순서로 하고 먼저 걸린 것을 돌려준다: 상태 `conflict`, `review_required`, 매장 정보 `conflict`, `night_send_blocked`, `daily_limit_exceeded`
 - 검토 기록이 없으면 `review_required` 409 (FR-CMP-06, 1절)
 - 야간(서울 21:00:00~08:00:00 전, F52)이면 `night_send_blocked` 409. 광고 캠페인은 실제로 보낼 고객(대조군 · 발송 시점에 빠지는 고객 제외) 전원이 야간 광고 동의면 허용하고, 동의 재확인 안내 캠페인은 예외가 없다 (FR-CMP-07, C11, F52). 오늘(서울) 실제로 발송기에 넘긴 건수에 이번에 보낼 고객 수를 더해 매장 일 발송 한도(`GET /api/settings`의 `dailySendLimit`)를 넘으면 전체를 거부하고 `daily_limit_exceeded` 409. 대조군 · 발송 시점에 빠진 고객 · 수신 거부 처리 안내는 세지 않는다 (FR-CMP-12, B1, F54). 차단되면 상태 · 발송 기록은 바뀌지 않는다
 - 광고 캠페인인데 매장 정보의 전화번호 · 수신 거부 번호가 비었으면 `conflict` 409 (F47, 미리보기와 같음)
+- 실제로 보낼 고객이 0명이면 일 발송 한도를 보지 않고, 광고 캠페인은 야간에도 허용한다(동의 재확인 안내 캠페인은 0명이어도 야간에 막힌다)
 - 같은 트랜잭션에서 대상(`campaign_target`) 고객마다 발송 기록을 만든다 (F7)
   - 대조군: 발송하지 않고 대조군 행(`controlGroup` true, 발송 상태 없음)으로 남긴다 (FR-CMP-18)
   - 발송 대상: 마케팅 동의 최신 행이 동의이고 삭제되지 않은 고객이면 미리보기와 같은 규칙으로 본문을 만든다(변수 치환 · 광고 표기, FR-CMP-04 · 05). 보낼 수 있으면 `PENDING`
@@ -1370,6 +1380,7 @@
 | `scheduledAt` | string | 예 | 예약 발송 시각 (2절 시각 형식). 지금보다 뒤 |
 
 - `작성 중`(`DRAFT`) · `예약 발송 대기`(`SCHEDULED`)일 때만 `SCHEDULED`로 바꾸고 시각을 기록한다 (조건부 UPDATE). 이미 예약된 캠페인은 같은 API로 시각을 다시 지정한다. 발송 중 · 발송 완료 · 취소면 `conflict` 409
+- 검사는 이 순서로 하고 먼저 걸린 것을 돌려준다: 상태 `conflict`, `review_required`, `invalid`(`scheduledAt`), 매장 정보 `conflict`, `night_send_blocked`
 - `scheduledAt`이 없거나 지금보다 뒤가 아니면 `invalid` 400
 - 검토 기록이 없으면 `review_required` 409 (FR-CMP-06)
 - 예약 시각이 야간(F52)이면 즉시 발송과 같은 규칙으로 본다: 광고 캠페인이고 지정하는 지금 실제로 보낼 고객(대조군 · 빠질 고객 제외) 전원이 야간 광고 동의일 때만 허용하고, 아니면 `night_send_blocked` 409. 동의 재확인 안내 캠페인은 야간을 고를 수 없다 (FR-CMP-07 · 13)
@@ -1407,7 +1418,7 @@
 - 발송 성공만 기준일을 갱신한다. 대기 · 실패 · 대조군 · 취소된 안내는 갱신하지 않는다 (F45)
 - 안내 캠페인의 대상 선정과 발송 시점에 마케팅 동의를 다시 확인한다 (F7)
 
-**`GET /api/virtual-phone/messages?phone=`** 가상 수신함 (FR-CMP-16). `CAMPAIGN_SEND`. 세션 매장이 그 번호로 보낸 메시지 중 받은 것(`SENT`)만, 받은 시각 최신순 (F26). 종류(광고 · 수신 거부 처리 안내 · 동의 재확인 안내)와 상관없다 (명세서 5장).
+**`GET /api/virtual-phone/messages?phone=`** 가상 수신함 (FR-CMP-16). `CAMPAIGN_SEND`. 세션 매장이 그 번호로 보낸 메시지 중 받은 것(`SENT`)만, 받은 시각 최신순(같으면 발송 기록 ID가 큰 것 먼저) (F26). 종류(광고 · 수신 거부 처리 안내 · 동의 재확인 안내)와 상관없다 (명세서 5장).
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
@@ -1480,7 +1491,7 @@
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `customerIds` | string | 아니오 | 고객별 연결 매출을 함께 받을 고객 ID, 쉼표로 구분해 100개까지(캠페인 상세의 한 페이지). 같은 ID는 한 번만 센다. 비었거나 형식이 틀리거나 서로 다른 ID가 100개를 넘으면 `invalid` 400 (FR-ANL-04) |
+| `customerIds` | string | 아니오 | 고객별 연결 매출을 함께 받을 고객 ID, 쉼표로 구분해 100개까지(캠페인 상세의 한 페이지). 같은 ID는 한 번만 센다. 쉼표로 구분한 1 이상의 정수여야 하고, 비었거나 형식이 틀리거나 서로 다른 ID가 100개를 넘으면 `invalid` 400이다. 이 검사는 캠페인 존재 확인보다 먼저라서 없는 캠페인이어도 형식이 틀리면 `invalid`가 먼저 나간다 (FR-ANL-04) |
 
 | 응답 필드 (`customerIds`를 보냈을 때) | 타입 | 설명 |
 | --- | --- | --- |
@@ -1489,7 +1500,7 @@
 - 매장 전체 합계에서 한 방문을 한 번만 세는 규칙(FR-ANL-02)은 매장 기본 지표(`GET /api/analytics/summary`, 결제 기준)와 캠페인 성과 합계(`GET /api/analytics/campaigns`의 `total`)가 지킨다. 이 응답은 캠페인 하나의 값이다
 - 삭제된 고객의 결제도 그대로 센다 (C12)
 - 캠페인이 없거나 다른 매장 것이면 `not_found` 404 (NFR-03)
-- 기능 키가 PIN으로 잠겨 있고 인증이 없으면 `pin_required` 403
+- 원장 PIN 인증이 없으면(스탭 PIN 인증만 있어도 원장이 아니면) `owner_pin_required` 403 (`SALES_ANALYTICS`는 원장 PIN 고정, F95, Keepsy #572)
 
 **`GET /api/analytics/campaigns`** 캠페인 성과 목록과 전체 합계 (FR-ANL-01 · 02, 결정 F65). `SALES_ANALYTICS`. 성과 분석 화면이 캠페인마다 퍼널 · 매출을 따로 부르지 않고 한 번에 받는다. 대상은 발송 시각(`sent_at`)의 날짜(Asia/Seoul)가 기간 안인 **광고** 캠페인이다(동의 재확인 안내 · 아직 발송하지 않은 · 취소된 캠페인 제외). 화면은 결과를 "모의 데이터로 생성한 결과값"으로 밝힌다 (E9).
 
@@ -1521,13 +1532,13 @@
 - 재예약 · 재방문 · 매출은 퍼널 · 연결 매출 API와 같은 귀속 판정을 쓰고, 조회 기간 밖에서 일어났어도 그 캠페인에 귀속되면 넣는다 (F65). 대조군은 어느 값에도 넣지 않는다
 - 삭제된 고객도 그대로 센다 (C12). 다른 매장 캠페인은 넣지 않는다 (NFR-03)
 - 쿼리 값이 규칙에 맞지 않으면 `invalid` 400 (`GET /api/analytics/summary`와 같음)
-- 기능 키가 PIN으로 잠겨 있고 인증이 없으면 `pin_required` 403
+- 원장 PIN 인증이 없으면(스탭 PIN 인증만 있어도 원장이 아니면) `owner_pin_required` 403 (`SALES_ANALYTICS`는 원장 PIN 고정, F95, Keepsy #572)
 
 **`GET /api/analytics/summary`** 매장 기본 지표 (FR-ANL-05 · 06). `SALES_ANALYTICS`. 산식은 결정 F24. 날짜는 Asia/Seoul (NFR-12). 화면은 결과를 "모의 데이터로 생성한 결과값"으로 밝힌다 (E9). 주기 내 재방문율은 결정 F58.
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `period` | string | 예 | `TODAY` · `THIS_WEEK`(이번 주 월요일~일요일, F10) · `THIS_MONTH` · `LAST_MONTH` · `CUSTOM` |
+| `period` | string | 예 | `TODAY` · `THIS_WEEK`(이번 주 일요일~토요일, F98, F10 변경, Keepsy #575) · `THIS_MONTH` · `LAST_MONTH` · `CUSTOM` |
 | `from` · `to` | string | `CUSTOM`이면 예 | 날짜(3절), 둘 다 포함. `from` ≤ `to`, 길이 제한 없음. `CUSTOM`이 아니면 읽지 않는다 |
 
 | 응답 필드 | 타입 | 설명 |
@@ -1546,7 +1557,68 @@
 
 - 주기 내 재방문율은 `revisitedCount ÷ endedCount`이고, `endedCount`가 0이면 화면이 비율을 보이지 않는다. 삭제된 고객의 스냅샷도 센다 (F29와 같음)
 - `period`가 없거나 값이 틀리면, `CUSTOM`인데 `from` · `to`가 없거나 날짜가 아니거나 `from` > `to`이면 `invalid` 400
-- 기능 키가 PIN으로 잠겨 있고 인증이 없으면 `pin_required` 403
+- 원장 PIN 인증이 없으면(스탭 PIN 인증만 있어도 원장이 아니면) `owner_pin_required` 403 (`SALES_ANALYTICS`는 원장 PIN 고정, F95, Keepsy #572)
+
+**`GET /api/analytics/staff`** 직원별 성과 (FR-ANL-10 · 11, 결정 F96 · F97, Keepsy #573 · #576). `SALES_ANALYTICS`(원장 PIN 고정, F95). 매출은 결제일, 시술 · 방문 · 고객은 방문일 기준이다. 스탭 수가 적어 직원 필터 없이 매장 전체를 주고 화면이 고른다. 비율 · 증감은 화면이 계산한다. 집계 규칙(공동 시술, 매출 귀속)은 결정 F96, 60일 재방문은 F97이 원본이다. 날짜는 Asia/Seoul (NFR-12). 화면은 결과를 "모의 데이터로 생성한 결과값"으로 밝힌다 (E9).
+
+| 쿼리 | 타입 | 필수 | 규칙 |
+| --- | --- | --- | --- |
+| `period` · `from` · `to` | string | `GET /api/analytics/summary`와 같음 | 같은 값과 규칙 (F24). 주는 일요일 시작 (F98) |
+
+| 응답 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `from` · `to` | string | 계산에 쓴 기간(3절 날짜, 둘 다 포함) |
+| `revenue` | number | 매장 전체 매출(원). `GET /api/analytics/summary`의 `revenue`와 같은 조건(결제일이 기간 안이고 취소되지 않은 결제, F24). 정상이면 `attributedRevenue + jointRevenue`와 같다. 담당 스탭을 찾지 못한 결제(시술마다 담당이 필수라 정상 흐름에서는 생기지 않는 데이터 오류)는 여기에만 들어가고 따로 내보내지 않는다(생기면 서버가 경고 로그를 남긴다) |
+| `attributedRevenue` | number | 한 스탭이 혼자 담당한 결제의 합 (스탭별 `revenue`를 모두 더한 값) |
+| `jointRevenue` | number | 담당 스탭이 둘 이상인 공동 시술 결제의 합. 결제 금액을 나누지 않은 전액이다 (A13). 스탭별 `jointRevenue`를 더한 값이 아니다 |
+| `observationDays` | number | 60일 재방문의 관찰 기간 일수. 기준 방문 다음 날부터 이 날수째까지 (F97) |
+| `previousFrom` · `previousTo` | string | 직전 기간(3절 날짜). 평가할 수 있는 길이(진행 중인 기간이면 어제까지)만큼 `from` 바로 앞이고, 평가할 날이 하루도 없으면(오늘 · 이번 주 첫날) 기간 전체 길이를 쓴다 |
+| `staff` | object[] | 스탭별 실적. 원장이 먼저, 그다음 ID순 |
+
+| 스탭 필드 (`staff`) | 타입 | 설명 |
+| --- | --- | --- |
+| `id` · `name` | number · string | 스탭 ID · 이름 |
+| `owner` | boolean | 원장 스탭이면 true |
+| `status` | string | 스탭 상태(3절). 삭제한 스탭(`INACTIVE`)은 기간의 매출 · 공동 시술 · 시술 · 재방문(`revisit`만 보고 직전 기간 값은 보지 않는다) 중 하나라도 있을 때만 들어가고 이름은 그대로 보인다. 사용 중인 스탭은 실적이 없어도 모두 들어간다 (F83) |
+| `revenue` | number | 이 스탭이 혼자 담당한 결제의 합(원). 공동 시술 매출은 나누지 않는다 |
+| `jointRevenue` | number | 이 스탭이 참여한 공동 시술 결제의 합(원). 나누지 않은 전액이라 참여한 스탭마다 같은 결제가 들어간다. 스탭끼리 더하지 않는다 |
+| `jointPaymentCount` | number | 이 스탭이 참여한 공동 시술 결제 수 |
+| `serviceCount` | number | 방문일이 기간 안인 방문에서 그 스탭이 담당한 시술 수(시술 하나는 담당 스탭 한 명에게만 센다. 공동 시술은 결제 기준 개념이다). CSV로 가져온 방문은 뺀다 (FR-CUS-13) |
+| `visitCount` | number | 그 스탭의 시술이 있는 방문 수 (같은 조건) |
+| `customerCount` | number | 그 스탭의 시술이 있는 방문의 고객 수. 고객 없는 방문은 빠진다 (E3) |
+| `revisit` · `previousRevisit` | object | 60일 재방문(F97)의 기간 · 직전 기간 값. 아래 「60일 재방문 필드」. 평가 대상이 없으면 세 값이 모두 0이다(null이 아님) |
+
+| 60일 재방문 필드 (`revisit` · `previousRevisit`) | 타입 | 설명 |
+| --- | --- | --- |
+| `evaluatedCount` | number | 평가 대상 수: 스탭 · 고객 조합마다, 관찰 종료일(기준 방문일 + 60일)이 평가 기간 안인 기준 방문 중 가장 이른 1건. 기준 방문은 그 스탭의 시술이 있는 고객 있는 `NORMAL` 방문. 관찰이 끝난(관찰 종료일이 오늘보다 이전인) 방문만 평가한다 |
+| `shopRevisitCount` | number | 그중 기준 방문 다음 날부터 60일 안에 그 고객의 `NORMAL` 방문이 있는 수(어느 스탭이든). 같은 날 방문은 재방문이 아니다 |
+| `sameStaffRevisitCount` | number | 그중 그 60일 안의 `NORMAL` 방문에 같은 스탭의 시술이 있는 수 |
+
+- 비율은 화면이 `shopRevisitCount ÷ evaluatedCount` · `sameStaffRevisitCount ÷ evaluatedCount`로 계산하고, `evaluatedCount`가 0이면 「집계 전」으로 보인다. 이 지표는 예측 스냅샷의 주기 내 재방문율(`GET /api/analytics/summary`의 `cycleRevisits`, F58)과 별개다 (F97)
+- 매출 귀속: 결제마다 담당 스탭 수를 세어 한 명이면 그 스탭의 `revenue`, 둘 이상이면 공동 시술(`jointRevenue`)이다. 담당은 그 결제의 방문 · 예약에 붙은 시술의 스탭이고, 없으면 그 방문 전체 시술의 스탭으로 다시 찾는다 (결정 F96)
+- 응답에 담당 스탭을 못 찾은 매출(`unattributedRevenue`)은 넣지 않는다 (Keepsy #604)
+- 쿼리 오류는 `GET /api/analytics/summary`와 같이 `invalid` 400
+- 원장 PIN 인증이 없으면(스탭 PIN 인증만 있어도 원장이 아니면) `owner_pin_required` 403 (`SALES_ANALYTICS`는 원장 PIN 고정, F95, Keepsy #572)
+
+**`GET /api/analytics/staff/{staffId}/joint-payments`** 한 스탭의 공동 시술 결제 목록 (FR-ANL-10, 결정 F96, Keepsy #611). `SALES_ANALYTICS`. 직원별 성과의 「함께 한 시술」 금액이 어떤 결제로 이루어졌는지 보여 준다. 쿼리는 `GET /api/analytics/staff`와 같고(`period` · `from` · `to`), 기간 안 결제일의 취소되지 않은 공동 시술 결제만 준다. 건수와 금액 합계가 그 스탭의 `jointPaymentCount` · `jointRevenue`와 같다. 페이징 없음. 연락처는 넣지 않는다 (NFR-04).
+
+응답은 배열이다. 결제일시 최신순(같으면 ID가 큰 순)이다.
+
+| 응답 필드 (배열의 원소) | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | number | 결제 ID |
+| `paidAt` | string | 결제 시각. 오프셋이 없는 `2026-11-23T14:30:00` 형식이다 (아래 「구현 차이」) |
+| `amount` | number | 결제 금액(원). 나누지 않은 전액 |
+| `reservationId` | number | 결제를 등록한 예약 ID |
+| `customerId` | number \| null | 고객 없이 마감한 결제면 null (E3) |
+| `customerName` | string \| null | 고객 없음 · 삭제된 고객이면 null |
+| `customerDeleted` | boolean | 삭제된 고객 (C12) |
+| `staff` | object[] | 이 결제의 담당 스탭 전부 `{ "id": number, "name": string }` (조회한 스탭 포함, 원장이 먼저, 그다음 ID순). 삭제한 스탭도 이름 그대로 (F83) |
+
+- 구현 차이: `paidAt`은 시각 형식(3절 「시각」)과 달리 오프셋(`+09:00`)이 없다. 서버가 이 응답의 결제 시각을 `LocalDateTime` 그대로 내보내기 때문이다 (`StaffAnalyticsQuery.java`의 `JointPayment`). 계약을 구현에 맞춰 바꾸지 않고 차이로 적는다. 알려진 한계는 `docs/ARCHITECTURE.md` 9장에서 다룬다
+- 다른 매장 · 없는 스탭이면 `not_found` 404 (NFR-03). 삭제한 스탭도 조회된다
+- 쿼리 오류는 `GET /api/analytics/summary`와 같이 `invalid` 400
+- 원장 PIN 인증이 없으면(스탭 PIN 인증만 있어도 원장이 아니면) `owner_pin_required` 403 (`SALES_ANALYTICS`는 원장 PIN 고정, F95, Keepsy #572)
 
 **`GET /api/analytics/prediction-accuracy`** 예측 정확도 (FR-ANL-07). `SALES_ANALYTICS`. 평가 대상과 산식은 결정 F29: 예측 종료일이 기간 안이고 오늘(Asia/Seoul)보다 이전인 예측 스냅샷(FR-PRD-08)만 평가하고, 삭제된 고객의 스냅샷도 넣는다 (FR-CUS-10). 카테고리로 나누지 않는다. 화면은 결과를 "모의 데이터로 생성한 결과값"으로 밝힌다 (E9).
 
@@ -1560,15 +1632,15 @@
 | `averageErrorDays` | number \| null | 평균 오차(일): 실제 다음 방문일이 있는 스냅샷만으로 `\|실제 방문일 − 예측 중앙일\|`의 평균, 소수 첫째 자리 반올림. 중앙일은 시작 · 종료일의 정확한 가운데(반일 가능). 계산할 스냅샷이 없으면 null |
 
 - 쿼리 오류는 `GET /api/analytics/summary`와 같이 `invalid` 400
-- 기능 키가 PIN으로 잠겨 있고 인증이 없으면 `pin_required` 403
+- 원장 PIN 인증이 없으면(스탭 PIN 인증만 있어도 원장이 아니면) `owner_pin_required` 403 (`SALES_ANALYTICS`는 원장 PIN 고정, F95, Keepsy #572)
 
-**`GET /api/dashboard/today`** 오늘 예약 · 마감 안 된 예약 · 이번 주 예약 요약 (FR-DSH-01 · 03 · 05). 기능 키 `DASHBOARD_SEARCH`. "오늘" · "지금" · "이번 주"는 Asia/Seoul 기준이고 (NFR-12), 이번 주는 오늘이 속한 주의 월요일부터 일요일까지다 (F10). 페이징 없음.
+**`GET /api/dashboard/today`** 오늘 예약 · 마감 안 된 예약 · 이번 주 예약 요약 (FR-DSH-01 · 03 · 05). 기능 키 `DASHBOARD_SEARCH`. "오늘" · "지금" · "이번 주"는 Asia/Seoul 기준이고 (NFR-12), 이번 주는 오늘이 속한 주의 일요일부터 토요일까지다 (F98, F10 변경, Keepsy #575). 페이징 없음.
 
 | 응답 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `today` | object[] | 시작 시각이 오늘인 예약, 시작 시각 순. 취소 · 노쇼도 포함하고 화면이 `status`로 거른다 (FR-DSH-01) |
 | `unclosed` | object[] | 마감 안 된 예약: 시작 시각이 지금보다 이른 확정(`CONFIRMED`) 예약 전부, 시작 시각 순(오래된 것 먼저). 고객 없는 예약도 넣는다 (FR-DSH-05, FR-RSV-01, E4). `today`와 겹칠 수 있다. 캘린더 · 예약 상세의 「마감 필요」 표시는 목적이 달라 **예정 종료 시각**이 지난 확정 예약을 기준으로 화면이 계산한다(진행이 끝났을 예약 표시). 두 화면 모두 완료 · 취소 · 노쇼는 빼고, 종료 시각이 지났다고 실제 시술이 끝났다는 뜻은 아니다. 화면 문구는 각각 「시작 시각 지남 · 마감 필요」 · 「종료 시각 지남 · 마감 필요」다 |
-| `week` | object[] | 이번 주 요일별 예약 건수, 월요일부터 7개 (FR-DSH-03, F10) |
+| `week` | object[] | 이번 주 요일별 예약 건수, 일요일부터 7개 (FR-DSH-03, F98, F10 변경, Keepsy #575) |
 
 | 예약 필드 (`today` · `unclosed`) | 타입 | 설명 |
 | --- | --- | --- |
@@ -1658,7 +1730,7 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `keyword` | string | 예 | 검색창에 입력한 말. 1~100자, 앞뒤 공백을 빼고 저장한다 (명세서 5장 search_miss_log) |
+| `keyword` | string | 예 | 검색창에 입력한 말. 1~100자(길이는 앞뒤 공백을 빼기 전 값으로 검사한다), 앞뒤 공백을 빼고 저장한다 (명세서 5장 search_miss_log) |
 
 - `keyword`가 없거나 비었거나 100자를 넘으면 `invalid` 400
 - 매장과 저장 시각(Asia/Seoul, NFR-12)은 서버가 세션 · 시계로 채운다. 저장한 검색어를 조회하는 API는 없다 (요구사항 없음)
@@ -1673,7 +1745,7 @@
 | `phone` | string \| null | 매장 연락처 (광고 표기, FR-CMP-04) |
 | `senderNumber` | string \| null | 발신번호 |
 | `unsubscribeNumber` | string \| null | 수신 거부 번호 |
-| `openingHours` | object[] | 요일별 영업시간 7개, `MONDAY`부터 `SUNDAY` 순서. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null, "allDay": boolean }`. 시각은 3절 「시:분」, 정기 휴무인 요일은 `open` · `close`가 `null`이고 `allDay`가 false, 24시간 영업인 요일은 `open` · `close`가 `null`이고 `allDay`가 true (C7, F85) |
+| `openingHours` | object[] | 요일별 영업시간 7개, `MONDAY`부터 `SUNDAY` 순서. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null }`. 시각은 3절 「시:분」, 정기 휴무인 요일은 `open` · `close`가 `null`이다. 자정에 닫으면 `close`가 `"24:00"`이고, 24시간 영업은 `open` `"00:00"` · `close` `"24:00"`이다. `allDay` 칸은 없다 (C7, F99, F85 변경, Keepsy #632, 이전: `allDay`로 24시간 영업을 표시) |
 | `retentionYears` | number | 보관 기간(년). 동의서 고지 문구에 쓴다 (FR-SET-06, FR-CUS-01, F40). 바꾸는 곳은 `PUT /api/settings` |
 | `industries` | string[] | 켜 둔 매장 업종(3절 「매장 업종」), 3절 순서. 1개 이상. 화면은 이 카테고리만 선택지로 보여 준다 (F72). 매장이 더한 카테고리(`C{n}`)도 사용 중이면 들어간다 |
 
@@ -1685,7 +1757,7 @@
 | --- | --- | --- | --- |
 | `name` | string | 예 | 매장명. 1~100자, 앞뒤 공백을 빼고 저장 |
 | `phone` · `senderNumber` · `unsubscribeNumber` | string \| null | 아니요 | 매장 연락처 · 발신번호 · 수신 거부 번호. 국내 전화번호(0으로 시작하는 번호 예: `02-000-0000` `010-0000-0000` `080-000-0000`, 대표번호 `1588-0000`처럼 15xx · 16xx · 18xx). 하이픈은 있어도 없어도 되고 보낸 그대로 저장. 빼거나 빈 값이면 `null` (F39, NFR-08) |
-| `openingHours` | object[] | 예 | 요일별 영업시간 7개, 요일마다 한 번씩. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null, "allDay": boolean? }`. 시각은 3절 「시:분」이고 30분 단위(`:00` · `:30`), `open` < `close`(자정 넘김 없음). 둘 다 `null`이면 정기 휴무, 하나만 `null`이면 `invalid` (C7, F39). `allDay`가 true면 `open` · `close`는 보지 않고 24시간 영업(그날 00:00~24:00, 자정에 끝나는 예약까지 받고 자정을 넘는 예약은 받지 않음)으로 저장한다. 빼면 false (F85) |
+| `openingHours` | object[] | 예 | 요일별 영업시간 7개, 요일마다 한 번씩. `{ "dayOfWeek": string, "open": string \| null, "close": string \| null }`. 시각은 3절 「시:분」이고 30분 단위(`:00` · `:30`), `open` < `close`(자정 넘김 없음). 둘 다 `null`이면 정기 휴무, 하나만 `null`이면 `invalid` (C7, F39). 자정에 닫는 요일은 `close`를 `"24:00"`으로 보내고(24시간 영업은 `open` `"00:00"` · `close` `"24:00"`, 자정에 끝나는 예약까지 받고 자정을 넘는 예약은 받지 않음), `close` `"00:00"`이나 `open` `"24:00"`은 `invalid` 400이다. `allDay` 칸은 없다 (F99, F85 변경, Keepsy #632, 이전: `allDay`가 true면 24시간 영업) |
 | `industries` | string[] | 아니요 | 켜 둘 매장 업종(3절 「매장 업종」). 보내면 그 목록으로 바꾸고, 빼면 바꾸지 않는다. 1개 이상, 같은 값 두 번 없이, 매장에 있는 카테고리 코드만. 어기면 `invalid` 400이고 아무것도 바뀌지 않는다. 보낸 코드는 사용 중으로 되돌리고 나머지 카테고리(매장이 더한 `C{n}` 포함)는 숨긴다. 그래서 화면은 사용 중인 추가 카테고리 코드도 함께 보낸다. 끈 업종의 메뉴 · 방문 · 예측 · 캠페인은 그대로 둔다 (화면에서만 숨김, F72) |
 
 | 응답 필드 | 타입 | 설명 |
@@ -1763,7 +1835,7 @@
 
 | 쿼리 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `moveTo` | string | 아니요 | 그 카테고리의 메뉴를 옮길 사용 중인 카테고리 코드. 자기 자신이거나 사용 중이 아니면 `invalid` 400 (칸 `moveTo`) |
+| `moveTo` | string | 아니요 | 그 카테고리의 메뉴를 옮길 사용 중인 카테고리 코드. 메뉴가 있을 때만 검사하고, 자기 자신이거나 사용 중이 아니면 `invalid` 400 (칸 `moveTo`). 메뉴가 없으면 무시한다. `hideMenus=true`와 함께 보내면 `moveTo`가 우선해 메뉴를 옮긴다 |
 | `hideMenus` | boolean | 아니요 | `true`면 메뉴를 옮기지 않고 카테고리와 함께 숨긴다. 기본 `false` |
 
 - 다른 매장 · 없는 · 이미 지운 카테고리면 `not_found` 404. 사용 중인 마지막 카테고리면 `invalid` 400
