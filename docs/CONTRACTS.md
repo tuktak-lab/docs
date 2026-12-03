@@ -274,7 +274,7 @@
 | `POST /api/service-categories` · `PATCH` · `DELETE /api/service-categories/{code}` | 카테고리 추가 · 이름 · 기본 주기 수정 · 삭제(숨김). 화면은 부르지 않음 (범위 제외, F87) | `OWNER_PIN` | FR-SET-02, F84 · F87 |
 | `GET` · `PUT /api/category-cycles` | 사용 중인 카테고리의 기본 주기 조회 · 수정 | `OWNER_PIN` | FR-SET-02 |
 | `GET /api/day-offs?from=&to=` | 매장·스탭 휴무일 (캘린더에서도 씀) | 근무자 | FR-SET-07 |
-| `POST /api/day-offs` · `DELETE /api/day-offs/{dayOffId}` | 휴무일 등록 (겹치는 예약이 있으면 응답에 목록) · 삭제 | `OWNER_PIN` | FR-SET-07 |
+| `POST /api/day-offs` · `DELETE /api/day-offs/{dayOffId}` | 휴무일 등록 (그날 확정 예약이 있으면 막고 목록, F92) · 삭제 | `OWNER_PIN` | FR-SET-07 |
 | `GET` · `PUT /api/settings` | 이탈 신호 기간 상한, 귀속 기간, 일 발송 한도, 재발송 제한 기간, 가상 발송 실패 비율, 보관 기간 | `OWNER_PIN` | FR-SET-03·04·06 |
 
 ## 5. 계약 변경 절차
@@ -1800,7 +1800,7 @@
 - 정렬: 날짜순, 같은 날은 매장 휴무 먼저
 - 스탭 정기 휴무 요일은 여기 넣지 않는다 (`GET /api/staff?includeInactive=true`의 `regularDaysOff`)
 
-**`POST /api/day-offs`** 휴무일 등록 (FR-SET-07, C7). `OWNER_PIN`. 성공하면 `201`.
+**`POST /api/day-offs`** 휴무일 등록 (FR-SET-07, C7, F92). `OWNER_PIN`. 성공하면 `201`.
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
@@ -1811,8 +1811,9 @@
 | 응답 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `id` | number | 휴무일 ID |
-| `pushedReservations` | object[] | 그날(지금 이후) 걸리는 확정 예약, 시작 시각순. 매장 휴무면 모든 스탭의, 스탭 휴무면 그 스탭의 예약. `PATCH /api/staff/{staffId}`의 `pushedReservations`와 같은 모양 `{ "id": number, "startAt": string, "customerName": string \| null }`. 자동 취소하지 않는다 (F12). 없으면 빈 배열 |
 
+- 그날(오늘이면 지금 이후) 대상의 확정 예약이 하나라도 있으면 `conflict` 409이고 등록하지 않는다 (F92). 매장 휴무면 모든 스탭의, 스탭 휴무면 그 스탭의 예약을 보고, 고객 없는 예약도 포함한다 (E3). `details`는 그 예약 목록, 시작 시각순 `[{ "id": number, "startAt": string, "customerName": string | null }]` (`pushedReservations`와 같은 모양). 예약은 자동 취소하지 않는다 (F12). 다른 날짜 · 스탭으로 옮기거나(`PATCH /api/reservations/{reservationId}`) 취소한 뒤 다시 부른다
+- 화면이 목록을 보여 준 뒤 새로 잡힌 확정 예약도 저장 직전에 다시 확인해 막는다. 예약 등록 · 수정과 같은 담당 스탭 행 잠금으로 줄을 세우므로, 동시에 들어오면 먼저 저장된 쪽이 남고 뒤의 휴무 등록은 `conflict` 409, 뒤의 예약은 `reservation_conflict` 409 (F92)
 - 같은 날 같은 대상(매장, 또는 같은 스탭)의 휴무가 이미 있으면 `duplicate` 409 (F32). 매장 휴무가 있는 날에 스탭 휴무를 따로 넣는 것은 허용
 - 규칙을 어기면 `invalid` 400이고 `details`에 칸별 사유
 - 등록한 날은 예약 가능 시간에서 빠진다 (FR-RSV-04)
