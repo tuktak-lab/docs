@@ -98,7 +98,7 @@
 | 예약 상태 | `CONFIRMED` `COMPLETED` `CANCELED` `NO_SHOW` | 제안 (C8) |
 | 예약 경로 | `NAVER` `KAKAO` `PHONE` `STORE` `ETC` | 제안 (E3) |
 | 유입 경로 | `INSTAGRAM` `NAVER_SEARCH` `REFERRAL` `PASSING_BY` `ETC` | 제안 (FR-CUS-01) |
-| 성별 | `FEMALE` `MALE` `OTHER` | 제안 (FR-CUS-01) |
+| 성별 | `FEMALE` `MALE` `OTHER`. 새 고객 등록은 `FEMALE` · `MALE`만 받는다. `OTHER`는 기존 고객 · 수정 · CSV용으로 남긴다 (F90) | 제안 (FR-CUS-01) |
 | 선호 언어 | `KO` `EN` `ZH` `JA` `ETC` | 제안 (FR-I18N-01, F76로 범위 제외. API는 계속 받고 돌려준다) |
 | 결제 수단 | `CARD` `CASH` `TRANSFER` `ETC` | 제안 (C9) |
 | 방문 출처 | `NORMAL` `IMPORT` | 제안 |
@@ -506,7 +506,7 @@
 | `phone` | string | 예 | `010`으로 시작하는 11자리, 하이픈은 있어도 없어도 된다. `010-0000-0000` 형태로 저장한다. 같은 매장에 있으면 `duplicate` 409 |
 | `consents` | string[] | 예 | 동의한 항목(3절 「동의 항목」). `PRIVACY`가 없으면 `invalid` 400 (E3). 동의하지 않은 항목은 넣지 않는다 |
 | `consentMethod` | string | 예 | `TABLET` · `PAPER` · `VERBAL`. 등록 때 받은 동의 모두에 쓴다 (`IMPORT`는 CSV 전용) |
-| `gender` | string | 아니오 | 3절 「성별」 |
+| `gender` | string | 예 | `FEMALE` · `MALE`. 없거나 `OTHER`면 `invalid` 400 (F90). 예약 화면 · 마감 카드의 빠른 등록도 보낸다 |
 | `birthYear` | number | 아니오 | 1900 ~ 올해 |
 | `preferredLanguage` | string | 아니오 | 3절 「선호 언어」. 화면은 보내지 않는다 (FR-I18N-01 범위 제외, F76). 보내면 지금처럼 저장한다 |
 | `acquisitionChannel` | string | 아니오 | 3절 「유입 경로」 |
@@ -622,7 +622,8 @@
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| `name` · `gender` · `birthYear` · `acquisitionChannel` | | | `POST /api/customers`와 같다 |
+| `name` · `birthYear` · `acquisitionChannel` | | | `POST /api/customers`와 같다 |
+| `gender` | string \| null | 아니오 | 3절 「성별」. 빠지면 비운다. `OTHER`도 받는다 (기존 고객 수정, F90) |
 | `phone` | string \| null | 아니오 | 없거나 null이면 지금 번호를 그대로 둔다(화면은 전체 번호를 조회하지 않는다, F78). 보내면 `POST /api/customers`와 같은 형식이고, 매장 안 다른 고객과 같으면 `duplicate` 409 (자기 번호는 그대로 둬도 된다) |
 | `preferredLanguage` | string \| null | 아니오 | 없거나 null이면 지금 값을 그대로 둔다 (F76 ①, F78). 보내면 3절 「선호 언어」 |
 
