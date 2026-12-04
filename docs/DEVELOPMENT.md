@@ -222,7 +222,8 @@ IntelliJ에서 새 프로젝트를 Spring Boot(Spring Initializr)로 만든다. 
 | 프론트 단위 테스트 | `npm test` (`frontend/`에서, `node --test`로 `src/**/*.test.ts`) | 확인됨 (2026-11-26, 143개 통과). 2026-11-30 201개 통과. 2026-12-01 `d973862` 212개 통과. 최종: 2026-12-03 `13a00f1` 255개 통과 |
 | 프론트 타입 검사 | `npm run typecheck` (`frontend/`에서). `build` 또는 `dev`를 한 번 돌린 뒤에 실행한다 | 확인됨 (2026-11-26, `build` 뒤 통과. 새로 받은 checkout에서 먼저 돌리면 생성 파일 `next-env.d.ts`가 없어 이미지 모듈 오류로 실패). 2026-11-30 `build` 뒤 통과. 2026-12-01 `d973862` `build` 뒤 통과. 최종: 2026-12-03 `13a00f1` `build` 뒤 통과 |
 | 시드 데이터 적재 (C17) | 데모 DB를 띄운 뒤 `backend/`에서 `./gradlew seedDemo -Pseed.scale=perf -Pseed.until=<시연일>`. 규모 `small` · `demo` · `perf`(기본 `demo`), 기준일 `-Pseed.until`(기본 오늘), 고정 난수 `-Pseed.random=…`(기본 20261211), 다시 만들기 `-Pseed.recreate=true`(데모 매장 행만 지움). DB 이름이 `_demo`로 끝나지 않으면 거부 | 확인됨 (2026-11-25, Keepsy #380. perf 규모 약 12분 25초) |
-| 팀 공유 덤프 복원 (테스트용, `seed.until=2026-12-11`) | 아래 「팀 공유 덤프 복원」 | 확인됨 (2026-11-26, Windows 11 · PowerShell, Keepsy #426) |
+| 최종 발표 DB 공유 덤프 복원 (예비 시연 노트북, `seed.until=2026-12-10`) | 아래 「최종 발표 DB 공유 덤프 복원」 | 확인됨 (2026-12-04, Windows 11 · PowerShell 5.1. 임시 DB에 만들기 · 복원 · 건수 · Flyway · 지우기. 백엔드 기동은 같은 덤프로 복원한 리허설 DB로 확인) |
+| 팀 공유 덤프 복원 (이전, 테스트용, `seed.until=2026-12-11`) | 아래 「팀 공유 덤프 복원 (2026-11-26 기록)」 | 확인됨 (2026-11-26, Windows 11 · PowerShell, Keepsy #426) |
 | 리허설용 DB에 시드 적재 | 아래 「리허설용 DB」 | 확인 전 |
 | 다른 이름의 데모 DB에 시드 적재 | 빈 DB를 만든 뒤 `backend/`에서 `MYSQL_DEMO_DATABASE=<이름>_demo ./gradlew seedDemo -Pseed.scale=perf -Pseed.random=20261211 -Pseed.until=2026-12-10` | 확인됨 (2026-12-03, `keepsy_final_demo`에 V1~V18 적용 + perf 시드, 1,206초. 아래 「최종 발표 DB」) |
 | 백엔드를 리허설 DB · 별도 사진 폴더로 실행 | `MYSQL_PORT=3308 MYSQL_DATABASE=keepsy_rehearsal_demo MYSQL_USER=keepsy_demo MYSQL_PASSWORD=keepsy-demo APP_STORAGE_DIR=<리허설용 사진 폴더> ./gradlew bootRun` (`backend/`에서) | 확인됨 (2026-12-03, 최종 회귀 검증 · 평상시 실행) |
@@ -236,9 +237,42 @@ IntelliJ에서 새 프로젝트를 Spring Boot(Spring Initializr)로 만든다. 
 - 사진은 DB 덤프에 들어가지 않는다. 사진을 올린 뒤에는 그 DB용 `APP_STORAGE_DIR` 폴더를 함께 백업한다. 사진이 있는 상태의 백업 · 복원은 확인하지 않았다(2026-12-03 사진 0장).
 - 이전 DB `keepsy_demo`(V16) · `keepsy_midterm_demo` · `keepsy_sandbox_demo`는 덤프로 백업하고 그대로 둔다(백업 전후 `CHECKSUM` 같음).
 
-**발표용 데모 DB (2026-12-01까지의 기록)**: 발표용 `keepsy_demo`는 시연 노트북에서 perf · `seed.random=20261211` · `seed.until=2026-12-10`(발표일) 시드로 만들었다. 12/10 확정 예약 21건 · 취소 1건이다. 다시 만들거나 덮어쓰지 않는다. 데이터를 바꾸는 확인은 같은 컨테이너의 복사 DB에서 한다. 2026-11-30 최종 검증은 원본을 `mysqldump --single-transaction`으로 `keepsy_verify_demo`에 복사하고, 사진 경로를 따로 둔 백엔드로 Flyway 검증 · 화면 · API를 확인한 뒤 복사 DB를 지웠다. 검증 전후 원본의 행 수는 같았다. 2026-12-01에는 원본을 덤프로 백업한 뒤 V14(`service_category`)를 적용했다. 행 수와 집계는 그대로이고 `flyway_schema_history`가 1행, `service_category`가 5행(데모 매장의 기본 카테고리) 늘었다. 12/2 발표용 `keepsy_midterm_demo`는 V13 백업에서 복원한 DB이고 백엔드를 띄울 때 V14가 자동으로 적용된다. 아래 팀 공유 덤프는 팀원 로컬 테스트용이다.
+**최종 발표 DB 공유 덤프 복원 (확인됨 2026-12-04, 예비 시연 노트북)**: 발표 당일 예비 노트북에서도 같은 데이터로 시연할 수 있게 `keepsy_final_demo` 덤프를 팀에 공유한다. 팀원 노트북에서는 기존 `keepsy_demo`를 덮어쓰지 않도록 새 DB `keepsy_final_demo`에 복원하고, 그 DB에 바로 백엔드를 붙여 시연한다(시연 노트북의 `keepsy_final_demo`는 백엔드를 붙이지 않는 기준 DB라는 점이 다르다). 팀원이 Claude Code에 붙여 넣는 단계별 지시(`RESTORE-PROMPT.md`)를 덤프와 함께 zip으로 준다.
 
-**팀 공유 덤프 복원 (확인됨 2026-11-26, Keepsy #426)**: 팀이 공유한 덤프(`keepsy-demo-team.sql`, perf · `seed.random=20261211` · `seed.until=2026-12-11`)를 데모 DB에 복원한다. 시드를 다시 만들지 않으므로 `seedDemo`를 `keepsy_demo`에 실행하지 않는다.
+- 파일: `keepsy-final-demo-team.sql`(SHA-256 `295da98e…3f620`, 2026-12-03 발표 DB 덤프와 같은 파일), `keepsy-final-demo-team.sql.sha256`, `RESTORE-PROMPT.md`. **저장소 밖 폴더**에 푼다.
+- 필요: Keepsy main `b1a3d90` 이후(덤프가 Flyway V18까지라 옛 코드로 띄우면 검증이 실패한다), Docker Desktop, Java 21, Node 24, `.env`의 `APP_STORAGE_DIR` · `APP_STORAGE_SIGNING_KEY`(5장).
+- 덤프에는 DB 이름(`CREATE DATABASE` · `USE`)이 없어 DB를 먼저 만든다. 아래 명령은 Windows PowerShell 5.1에서 그대로 돌려 확인했다. PowerShell 5.1은 인자 안쪽의 큰따옴표를 지우므로 `sh -c "…"` 안에 큰따옴표를 넣지 않는다. Git Bash에서는 컨테이너 경로가 바뀌지 않게 `MSYS_NO_PATHCONV=1`을 붙인다.
+
+```bash
+# 저장소 루트에서
+docker compose --profile demo up -d --wait mysql-demo
+docker exec keepsy-mysql-demo mysql -uroot -pkeepsy-demo-root -N -e "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='keepsy_final_demo'"   # 0이어야 진행
+docker exec keepsy-mysql-demo mysql -uroot -pkeepsy-demo-root -e "CREATE DATABASE keepsy_final_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; GRANT ALL ON keepsy_final_demo.* TO 'keepsy_demo'@'%';"
+docker cp <공유 폴더>/keepsy-final-demo-team.sql keepsy-mysql-demo:/tmp/keepsy-final-demo-team.sql
+docker exec keepsy-mysql-demo sh -c "mysql -uroot -pkeepsy-demo-root keepsy_final_demo < /tmp/keepsy-final-demo-team.sql"
+docker exec keepsy-mysql-demo rm /tmp/keepsy-final-demo-team.sql
+# backend/에서
+MYSQL_PORT=3308 MYSQL_DATABASE=keepsy_final_demo MYSQL_USER=keepsy_demo MYSQL_PASSWORD=keepsy-demo APP_STORAGE_DIR=<이 DB용 사진 폴더> ./gradlew bootRun
+```
+
+복원 뒤 값 (2026-12-04, 임시 DB에 복원해 확인):
+
+| 항목 | 값 | 항목 | 값 |
+| --- | ---: | --- | ---: |
+| customer | 3,001 | campaign | 74 |
+| reservation | 20,433 | campaign_message | 10,568 |
+| visit | 19,049 | staff | 5 |
+| visit_service | 19,187 | photo · access_log | 0 · 0 |
+| payment | 19,184 | 취소 안 된 결제 합계 | 1,361,125,000원 |
+
+- `flyway_schema_history`는 18행, 모두 `success=1`, 마지막 version 18. 백엔드 로그에 `Successfully validated 18 migrations`와 `No migration necessary`가 나온다.
+- 복원 직후 12월 매출은 10,720,000원(혼자 담당 10,520,000원 + 공동 시술 200,000원)이고 12/10 확정 예약은 21건이다. 시연에서 마감 · 결제하면 바뀐다.
+- 처음 상태로 되돌리기: 백엔드를 멈추고 대상 DB 이름을 확인한 뒤 `DROP DATABASE keepsy_final_demo;` → 위 만들기 · 복원을 다시 한다(복원 4초 안팎). 시연 중 사진을 올렸다면 그 사진 폴더도 비운다. `docker compose down -v`는 쓰지 않는다.
+- 확인한 범위: 임시 DB에서 만들기 · 복원 · 건수 · Flyway · 지우기를 PowerShell 5.1로 실행했다. 백엔드 기동은 같은 덤프로 복원한 `keepsy_rehearsal_demo`로 확인했다. Git Bash · macOS에서는 이 명령을 그대로 돌려 보지 않았다.
+
+**발표용 데모 DB (2026-12-01까지의 기록)**: 발표용 `keepsy_demo`는 시연 노트북에서 perf · `seed.random=20261211` · `seed.until=2026-12-10`(발표일) 시드로 만들었다. 12/10 확정 예약 21건 · 취소 1건이다. 다시 만들거나 덮어쓰지 않는다. 데이터를 바꾸는 확인은 같은 컨테이너의 복사 DB에서 한다. 2026-11-30 최종 검증은 원본을 `mysqldump --single-transaction`으로 `keepsy_verify_demo`에 복사하고, 사진 경로를 따로 둔 백엔드로 Flyway 검증 · 화면 · API를 확인한 뒤 복사 DB를 지웠다. 검증 전후 원본의 행 수는 같았다. 2026-12-01에는 원본을 덤프로 백업한 뒤 V14(`service_category`)를 적용했다. 행 수와 집계는 그대로이고 `flyway_schema_history`가 1행, `service_category`가 5행(데모 매장의 기본 카테고리) 늘었다. 12/2 발표용 `keepsy_midterm_demo`는 V13 백업에서 복원한 DB이고 백엔드를 띄울 때 V14가 자동으로 적용된다. 아래 2026-11-26 팀 공유 덤프는 이전 팀원 로컬 테스트용 기록이다.
+
+**팀 공유 덤프 복원 (2026-11-26 기록, 확인됨, Keepsy #426)**: 2026-12-04부터 팀 공유는 위 「최종 발표 DB 공유 덤프 복원」을 쓴다. 이 절은 이전 덤프(V12)의 기록이다. 팀이 공유한 덤프(`keepsy-demo-team.sql`, perf · `seed.random=20261211` · `seed.until=2026-12-11`)를 데모 DB에 복원한다. 시드를 다시 만들지 않으므로 `seedDemo`를 `keepsy_demo`에 실행하지 않는다.
 
 - 사전 준비: Docker Desktop(Windows는 WSL2도 필요하고 설치 뒤 재부팅), Java 21, Node 24. 공유 zip은 **저장소 밖 폴더**에 푼다(저장소 안에 두면 untracked 파일로 잡혀 커밋될 수 있다). `.env`의 `APP_STORAGE_DIR`(저장소 밖 폴더) · `APP_STORAGE_SIGNING_KEY`(32바이트 이상, 5장)를 채운다.
 - 체크섬: `keepsy-demo-team.sql`의 SHA-256이 `keepsy-demo-team.sql.sha256`과 같아야 한다. 다르면 복원하지 않는다 (PowerShell `Get-FileHash … -Algorithm SHA256`, Git Bash `sha256sum`).
@@ -278,7 +312,7 @@ docker exec keepsy-mysql-demo rm /tmp/keepsy-demo-team.sql
 | 4444 | 왁싱 디자이너 |
 | 5555 | 반영구 디자이너 |
 
-시드 데이터는 기준일(`seed.until`)까지의 방문이 들어 있어, 그 전에 열면 「미래」 방문이 보이고 대시보드의 「오늘」은 실제 날짜를 쓴다. 팀 공유 덤프는 2026-12-11 기준이고 12/11 확정 예약은 21건이다. 발표용 DB는 2026-12-10(발표일) 기준이다.
+시드 데이터는 기준일(`seed.until`)까지의 방문이 들어 있어, 그 전에 열면 「미래」 방문이 보이고 대시보드의 「오늘」은 실제 날짜를 쓴다. 이전 팀 공유 덤프(2026-11-26)는 2026-12-11 기준이고 12/11 확정 예약은 21건이다. 최종 발표 DB와 그 공유 덤프(2026-12-04)는 2026-12-10(발표일) 기준이고 12/10 확정 예약은 21건이다.
 
 **리허설용 DB (확인 전)**: 발표용 데모 DB(2026-12-03부터 `keepsy_final_demo`, 그 전 `keepsy_demo`)는 그대로 두고, 리허설 날짜에 맞춘 시드는 같은 컨테이너의 다른 DB에 넣는다. 2026-12-03부터 `keepsy_rehearsal_demo`는 발표 DB 덤프를 복원한 평상시용 DB로 쓰고 있으므로, 리허설 날짜 시드는 아래 이름 대신 `_demo`로 끝나는 다른 이름을 쓴다. `seedDemo`는 `MYSQL_DEMO_DATABASE`로 DB를 바꿀 수 있다(5장). 데모 컨테이너는 이름이 고정이라 하나 더 띄울 수 없다.
 
