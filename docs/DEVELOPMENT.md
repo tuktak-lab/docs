@@ -240,7 +240,7 @@ IntelliJ에서 새 프로젝트를 Spring Boot(Spring Initializr)로 만든다. 
 **최종 발표 DB 공유 덤프 복원 (확인됨 2026-12-04, 예비 시연 노트북)**: 발표 당일 예비 노트북에서도 같은 데이터로 시연할 수 있게 `keepsy_final_demo` 덤프를 팀에 공유한다. 팀원 노트북에서는 기존 `keepsy_demo`를 덮어쓰지 않도록 새 DB `keepsy_final_demo`에 복원하고, 그 DB에 바로 백엔드를 붙여 시연한다(시연 노트북의 `keepsy_final_demo`는 백엔드를 붙이지 않는 기준 DB라는 점이 다르다). 팀원이 Claude Code에 붙여 넣는 단계별 지시(`RESTORE-PROMPT.md`)를 덤프와 함께 zip으로 준다.
 
 - 파일: `keepsy-final-demo-team.sql`(SHA-256 `295da98e…3f620`, 2026-12-03 발표 DB 덤프와 같은 파일), `keepsy-final-demo-team.sql.sha256`, `RESTORE-PROMPT.md`. **저장소 밖 폴더**에 푼다.
-- 필요: Keepsy main `b1a3d90` 이후(덤프가 Flyway V18까지라 옛 코드로 띄우면 검증이 실패한다), Docker Desktop, Java 21, Node 24, `.env`의 `APP_STORAGE_DIR` · `APP_STORAGE_SIGNING_KEY`(5장).
+- 필요: Keepsy main `b1a3d90` 이후(덤프가 Flyway V18까지라 옛 코드로 띄우면 검증이 실패한다. `3a82878` 이후 코드로 띄우면 V19 `payment.request_key`가 자동으로 적용된다, `docs/ARCHITECTURE.md` 「5」 「V7 이후 migration」), Docker Desktop, Java 21, Node 24, `.env`의 `APP_STORAGE_DIR` · `APP_STORAGE_SIGNING_KEY`(5장).
 - 덤프에는 DB 이름(`CREATE DATABASE` · `USE`)이 없어 DB를 먼저 만든다. 아래 명령은 Windows PowerShell 5.1에서 그대로 돌려 확인했다. PowerShell 5.1은 인자 안쪽의 큰따옴표를 지우므로 `sh -c "…"` 안에 큰따옴표를 넣지 않는다. Git Bash에서는 컨테이너 경로가 바뀌지 않게 `MSYS_NO_PATHCONV=1`을 붙인다.
 
 ```bash
@@ -298,7 +298,7 @@ docker exec keepsy-mysql-demo rm /tmp/keepsy-demo-team.sql
 | campaign | 73 | photo | 0 |
 
 - `flyway_schema_history`는 12행, 모두 `success=1`, 마지막 version 12. `version`은 문자열이라 `MAX(version)` 대신 `installed_rank`로 정렬해 본다.
-- 덤프는 V12 기준이다. 최신 백엔드(V13 이후)를 이 DB로 실행하면 Flyway가 그 뒤 migration을 적용한다. V13(`shop.industries`) 뒤에는 `flyway_schema_history`가 13행이고, 데모 매장의 `industries`는 5개 모두다 (F72). 덤프 복사본(별도 DB)에서 확인했다 (2026-11-27). V14부터는 `shop.industries`와 카테고리 기본 주기 칼럼이 없어지고 `service_category`로 옮겨진다 (`docs/ARCHITECTURE.md` 「5」 「V7 이후 migration」). V15~V18도 같은 방식으로 적용된다. 2026-12-03 V16 데모 DB 덤프를 일회용 컨테이너에 복원해 V17 · V18 적용과 `ddl-auto: validate` 기동을 확인했다(전후 업무 데이터 건수 · `birth_year` 합 같음, `birth_date` · `price`는 모두 NULL). 위 건수 표는 V12 복원 직후 값이다.
+- 덤프는 V12 기준이다. 최신 백엔드(V13 이후)를 이 DB로 실행하면 Flyway가 그 뒤 migration을 적용한다. V13(`shop.industries`) 뒤에는 `flyway_schema_history`가 13행이고, 데모 매장의 `industries`는 5개 모두다 (F72). 덤프 복사본(별도 DB)에서 확인했다 (2026-11-27). V14부터는 `shop.industries`와 카테고리 기본 주기 칼럼이 없어지고 `service_category`로 옮겨진다 (`docs/ARCHITECTURE.md` 「5」 「V7 이후 migration」). V15~V19도 같은 방식으로 적용된다(V19는 Keepsy `3a82878` 이후 코드). 2026-12-03 V16 데모 DB 덤프를 일회용 컨테이너에 복원해 V17 · V18 적용과 `ddl-auto: validate` 기동을 확인했다(전후 업무 데이터 건수 · `birth_year` 합 같음, `birth_date` · `price`는 모두 NULL). 위 건수 표는 V12 복원 직후 값이다.
 - photo 0은 정상이다. 시드 생성기는 사진 행을 만들지 않는다(`PHOTO`는 동의 항목 이름으로만 나온다).
 - `access_log`는 덤프에 39행이 들어 있고, 백엔드로 화면 · API를 쓰면 늘어난다. 처음 상태가 필요하면 백엔드를 멈추고 `keepsy_demo`만 지운 뒤(`DROP DATABASE` → `CREATE DATABASE … utf8mb4_0900_ai_ci` → `GRANT ALL ON keepsy_demo.* TO 'keepsy_demo'@'%'`) 다시 복원한다. 볼륨을 지우는 `docker compose down -v`는 쓰지 않는다.
 

@@ -215,7 +215,7 @@
 | `PUT /api/reservations/{reservationId}/customer` | 고객 없는 예약에 고객 연결 | `RESERVATION` | FR-DSH-01, FR-VIS-04 |
 | `POST /api/reservations/{reservationId}/cancel` · `/no-show` | 취소 · 노쇼 (노쇼는 시작 시각 뒤에만) | `RESERVATION` | FR-RSV-03 |
 | `POST /api/reservations/{reservationId}/complete` | 결제 없이 완료 처리 (실제 시술 확인, 고객 없는 예약은 불가) | `RESERVATION` | FR-VIS-01 |
-| `GET` · `POST /api/reservations/{reservationId}/closing` | 시술 마감 카드 채울 값 · 저장 (결제·방문·방문 메모·예약 완료 한 트랜잭션. 동의는 `consents`, 사진은 `photos` API로 따로) | `RESERVATION` | FR-PAY-01·04, FR-VIS-01·05, F1·F9 |
+| `GET` · `POST /api/reservations/{reservationId}/closing` | 시술 마감 카드 채울 값 · 저장 (결제·방문·방문 메모·예약 완료 한 트랜잭션, 선택 헤더 `Idempotency-Key`. 동의는 `consents`, 사진은 `photos` API로 따로) | `RESERVATION` | FR-PAY-01·04, FR-VIS-01·05, F1·F9·F101 |
 | `PATCH /api/payments/{paymentId}` · `POST /api/payments/{paymentId}/cancel` | 결제 수정 · 취소 (취소해도 방문은 유지) | `PAYMENT_EDIT` | FR-PAY-02, F8 |
 | `PATCH` · `DELETE /api/visits/{visitId}` | 방문의 실제 시술·주기 계산 제외 수정 · 방문 삭제 = 마감 되돌리기 (연결된 예약 모두 확정으로, 결제 취소 표시, 시술·사진·메모 삭제, 예측 재계산. 취소할 결제가 있으면 `PAYMENT_EDIT`도 검사. 고객 없는 방문은 `conflict`) | `CUSTOMER_EDIT` | FR-VIS-03·05, F8 |
 
@@ -1111,7 +1111,11 @@
 - 결제 수단은 3절 「결제 수단」 값을 그대로 쓴다 (응답에 넣지 않는다)
 - 취소 · 노쇼 예약이면 `conflict` 409, 다른 매장 · 없는 예약이면 `not_found` 404
 
-**`POST /api/reservations/{reservationId}/closing`** 시술 마감 카드 저장 (FR-PAY-01 · 04). 기능 키 `RESERVATION`. 결제 · 방문 생성 · 방문 메모 · 예약 완료를 한 트랜잭션으로 처리한다. 완료된 예약이면 같은 방문에 결제 · 메모만 더한다 (E4). 사진(`POST /api/visits/{visitId}/photos`)과 동의 받기는 따로 저장한다 (F9). 추가 결제 · 메모의 중복 제출은 서버에서 막지 않는다 (멱등성 없음, F69).
+**`POST /api/reservations/{reservationId}/closing`** 시술 마감 카드 저장 (FR-PAY-01 · 04). 기능 키 `RESERVATION`. 결제 · 방문 생성 · 방문 메모 · 예약 완료를 한 트랜잭션으로 처리한다. 완료된 예약이면 같은 방문에 결제 · 메모만 더한다 (E4). 사진(`POST /api/visits/{visitId}/photos`)과 동의 받기는 따로 저장한다 (F9). 재시도 · 중복 제출은 선택 헤더 `Idempotency-Key`로 막는다 (F101, F69 변경). 헤더가 없으면 요청마다 결제를 더한다.
+
+| 요청 헤더 | 필수 | 규칙 |
+| --- | --- | --- |
+| `Idempotency-Key` | 아니요 | 영문 · 숫자 · `_` · `-` 1~64자. 결제에 남기고 매장 안에서 유일하다 (`payment.request_key`). 화면은 예약마다 키를 하나 만들어 실패 뒤 다시 보낼 때 같은 키를 쓰고, 저장에 성공하면 버린다 (F101) |
 
 | 요청 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
@@ -1128,6 +1132,9 @@
 - 고객 없는 예약을 고객 연결 없이(`noCustomer` 없이) 마감하면 `conflict` 409. 먼저 `PUT /api/reservations/{reservationId}/customer`로 연결한다
 - 취소 · 노쇼 예약이면 `conflict` 409 (FR-PAY-01)
 - 예약일(Asia/Seoul)이 오늘보다 늦은 확정 예약이면 `conflict` 409. 오늘 예약은 시작 시각 전이어도 마감할 수 있다 (F71)
+- `Idempotency-Key` 형식이 틀리면(빈 값 · 65자 이상 · 그 밖의 문자) `invalid` 400
+- 같은 매장에 같은 키의 결제가 있으면 결제 · 메모를 새로 만들지 않고 그 결제의 `visitId`를 `200`으로 돌려준다. 메모는 비교하지 않는다. 결제만 취소된 마감(방문은 있음)도 같다 (F101)
+- 같은 키인데 예약 · 금액 · 결제 수단이 다르거나, 방문 삭제로 되돌린 마감의 키(결제의 방문이 비어 있음)면 `conflict` 409 (F101)
 
 **`PATCH /api/payments/{paymentId}`** 결제 수정 (FR-PAY-02). 기능 키 `PAYMENT_EDIT`. 성공하면 `204`.
 
