@@ -2,7 +2,7 @@
 
 고객의 취향·사진·메모를 "잘 간직한다"는 뜻의 뷰티샵 CRM, Keepsy의 문서 저장소입니다 (뚝딱랩). 직원 2명 이상 뷰티샵(네일·속눈썹·왁싱·반영구)의 고객 정보를 한 화면에 모으고, 고객별 방문 주기로 다음 방문 기간을 예측해 검토를 거친 메시지 발송과 성과 추적까지 잇는 CRM 웹 서비스입니다.
 
-- 현재 단계: 개발 종료(코드 동결). 최종 구현 기준은 개발 저장소 main `b1a3d90`(2026-12-03, 이전 기준 `d973862` 2026-12-01 · `5fe21dd` 2026-11-30)이고, 발표(2026-12-10)를 준비하고 있습니다. 최종 검증 기록은 [docs/reviews/final-release-audit-2026-12-03.md](./docs/reviews/final-release-audit-2026-12-03.md)(이전: [2026-12-01](./docs/reviews/final-release-audit-2026-12-01.md) · [2026-11-30](./docs/reviews/final-release-audit-2026-11-30.md))에 있습니다. 알려진 한계와 미구현은 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) 9장 「알려진 한계와 미구현」에 있습니다. 애플리케이션 코드는 이 저장소에 두지 않고, 개발 저장소 [tuktak-lab/Keepsy](https://github.com/tuktak-lab/Keepsy)에서 구현합니다. 구현 작업은 그 저장소의 Issues로 관리합니다.
+- 현재 단계: 개발 종료(코드 동결). 최종 구현 기준은 개발 저장소 main `3a82878`(2026-12-14, 결제 행 잠금 · 마감 Idempotency-Key 반영, docs#127. 이전 기준 `b1a3d90` 2026-12-03 · `d973862` 2026-12-01 · `5fe21dd` 2026-11-30)이고, 발표(2026-12-10)를 준비하고 있습니다. 최종 검증 기록은 [docs/reviews/final-release-audit-2026-12-03.md](./docs/reviews/final-release-audit-2026-12-03.md)(이전: [2026-12-01](./docs/reviews/final-release-audit-2026-12-01.md) · [2026-11-30](./docs/reviews/final-release-audit-2026-11-30.md))에 있습니다. 알려진 한계와 미구현은 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) 9장 「알려진 한계와 미구현」에 있습니다. 애플리케이션 코드는 이 저장소에 두지 않고, 개발 저장소 [tuktak-lab/Keepsy](https://github.com/tuktak-lab/Keepsy)에서 구현합니다. 구현 작업은 그 저장소의 Issues로 관리합니다.
 - 범위: 모의 데이터로 개발·시연까지. 실제 매장 운영(파일럿)과 실제 문자 발송은 하지 않고, 배포 없이 로컬에서 실행합니다 (결정체크리스트 「프로젝트 범위」, A6, A14).
 
 ## 문서 지도
